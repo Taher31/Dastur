@@ -1,0 +1,19 @@
+<resources>
+    <string name="assist_headline">دستیار</string>
+    <string name="assist_settings">تنظیمات</string>
+    <string name="assist_lead">آفلاین روی گوشی</string>
+    <string name="assist_example">مثلاً بگو «فردا ساعت هفت صبح بیدارم کن»</string>
+    <string name="assist_speech">بگو</string>
+    <string name="assist_send">اجرا</string>
+    <string name="assist_input">درخواستت را بنویس…</string>
+    <string name="assist_shopping">خرید</string>
+    <string name="assist_tasks">برنامه</string>
+    <string name="assist_waiting">منتظر پاسخ</string>
+    <string name="assist_plan">چیدن برنامه هفته</string>
+    <string name="assist_tools">تبدیل گفتار و فایل به متن</string>
+    <string name="assist_stop_command">پایان گفتار</string>
+    <string name="assist_cancel_command">لغو</string>
+    <string name="assist_add">افزودن</string>
+    <string name="assist_alarms">زنگ‌های داخلی</string>
+    <string name="assist_empty">هنوز موردی ثبت نشده است.</string>
+</resources>

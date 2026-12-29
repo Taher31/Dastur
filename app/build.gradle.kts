@@ -9,6 +9,13 @@ val targetAbis: List<String> =
     (project.findProperty("shenava.abis") as String?)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
         ?: listOf("arm64-v8a")
 
+// Only omit the full-context encoder. The similarly named streaming encoder is essential.
+val liteAssets = layout.buildDirectory.dir("generated/liteAssets")
+val prepareLiteAssets = tasks.register<Sync>("prepareLiteAssets") {
+    from("src/main/assets") { exclude("shenava/encoder.int4.onnx") }
+    into(liteAssets)
+}
+
 android {
     namespace = "com.shenava.offlineasr"
     compileSdk = 35
@@ -17,11 +24,22 @@ android {
         applicationId = "com.shenava.offlineasr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1.0"
         ndk {
             abiFilters += targetAbis
         }
+    }
+
+    flavorDimensions += "speech"
+    productFlavors {
+        create("full") { dimension = "speech" }
+        create("lite") { dimension = "speech" }
+    }
+    sourceSets {
+        getByName("main").assets.setSrcDirs(emptyList<File>())
+        getByName("full").assets.srcDir("src/main/assets")
+        getByName("lite").assets.srcDir(liteAssets)
     }
 
     signingConfigs {
@@ -59,6 +77,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 
     androidResources {
@@ -71,6 +90,10 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+tasks.matching { it.name.startsWith("preLite") && it.name.endsWith("Build") }.configureEach {
+    dependsOn(prepareLiteAssets)
 }
 
 dependencies {

@@ -12,6 +12,7 @@ import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineRecognizer
 import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import java.io.File
 
 /**
  * Shenava Rizeh v1.5 (Persian + English, 60M Zipformer2 RNN-T, int4/int8) running on sherpa-onnx.
@@ -60,23 +61,25 @@ object Asr {
     }
 
     /** Full-context recognizer with beam search, used for the final pass and for files. */
-    fun createOfflineRecognizer(assets: AssetManager, numThreads: Int): OfflineRecognizer {
+    fun createOfflineRecognizer(assets: AssetManager, numThreads: Int, privateDir: File? = null): OfflineRecognizer {
+        // sherpa selects either newFromFile or newFromAsset for the entire model.
+        fun path(asset: String) = privateDir?.let { File(it, asset.substringAfterLast('/')).absolutePath } ?: asset
         val config = OfflineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
             modelConfig = OfflineModelConfig(
                 transducer = OfflineTransducerModelConfig(
-                    encoder = ENCODER_OFFLINE,
-                    decoder = DECODER,
-                    joiner = JOINER,
+                    encoder = path(ENCODER_OFFLINE),
+                    decoder = path(DECODER),
+                    joiner = path(JOINER),
                 ),
-                tokens = TOKENS,
+                tokens = path(TOKENS),
                 numThreads = numThreads,
                 provider = "cpu",
             ),
             decodingMethod = "modified_beam_search",
             maxActivePaths = 4,
         )
-        return OfflineRecognizer(assetManager = assets, config = config)
+        return OfflineRecognizer(assetManager = if (privateDir == null) assets else null, config = config)
     }
 
     /** One full-context pass over a mono 16 kHz clip. */

@@ -31,6 +31,14 @@
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnPack"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/import_pack"
+            android:visibility="gone" />
+
         <!-- ==================== Live speech card ==================== -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"

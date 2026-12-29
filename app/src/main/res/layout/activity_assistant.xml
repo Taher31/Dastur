@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:layoutDirection="rtl" android:fillViewport="true" android:background="@color/bg">
+    <LinearLayout android:orientation="vertical" android:padding="16dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <LinearLayout android:orientation="vertical" android:layout_width="0dp"
+            android:layout_weight="2" android:layout_height="wrap_content">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/assist_headline" android:textStyle="bold" android:textSize="28sp" android:textColor="@color/teal_700"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/assist_lead" android:textSize="13sp" android:textColor="@color/slate_600"/>
+        </LinearLayout>
+        <com.google.android.material.button.MaterialButton android:id="@+id/settings" style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minWidth="0dp" android:minHeight="54dp" android:paddingHorizontal="6dp" android:layout_marginHorizontal="2dp"
+            android:text="@string/assist_settings" />
+    </LinearLayout>
+        <com.google.android.material.card.MaterialCardView
+            android:layout_marginVertical="14dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <LinearLayout android:orientation="vertical" android:padding="14dp" android:background="@color/surface"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite" android:minHeight="48dp" android:textSize="16sp"
+                    android:textColor="@color/text_primary" android:text="@string/assist_example" />
+                <EditText android:id="@+id/command" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:imeOptions="actionSend|flagNoPersonalizedLearning" android:maxLength="500" android:minHeight="54dp"
+                    android:hint="@string/assist_input" android:inputType="text" android:saveEnabled="false" />
+                <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <com.google.android.material.button.MaterialButton android:id="@+id/mic"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minWidth="0dp" android:minHeight="54dp" android:paddingHorizontal="6dp" android:layout_marginHorizontal="2dp"
+            android:text="@string/assist_speech" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/run" style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minWidth="0dp" android:minHeight="54dp" android:paddingHorizontal="6dp" android:layout_marginHorizontal="2dp"
+            android:text="@string/assist_send" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/cancel" style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minWidth="0dp" android:minHeight="54dp" android:paddingHorizontal="6dp" android:layout_marginHorizontal="2dp"
+            android:text="@string/assist_cancel_command" />
+    </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+        <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <com.google.android.material.button.MaterialButton android:id="@+id/tasks" style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minWidth="0dp" android:minHeight="54dp" android:paddingHorizontal="6dp" android:layout_marginHorizontal="2dp"
+            android:text="@string/assist_tasks" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/shopping" style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minWidth="0dp" android:minHeight="54dp" android:paddingHorizontal="6dp" android:layout_marginHorizontal="2dp"
+            android:text="@string/assist_shopping" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/waiting" style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minWidth="0dp" android:minHeight="54dp" android:paddingHorizontal="6dp" android:layout_marginHorizontal="2dp"
+            android:text="@string/assist_waiting" />
+    </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:id="@+id/heading" android:text="@string/assist_tasks" android:textColor="@color/text_primary"
+            android:textStyle="bold" android:textSize="20sp" android:layout_width="0dp" android:layout_weight="2"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/add" style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minWidth="0dp" android:minHeight="54dp" android:paddingHorizontal="6dp" android:layout_marginHorizontal="2dp"
+            android:text="@string/assist_add" />
+    </LinearLayout>
+        <LinearLayout android:id="@+id/entries" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="@color/surface" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/plan" style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"  android:layout_height="wrap_content"
+            android:minWidth="0dp" android:minHeight="54dp" android:paddingHorizontal="6dp" android:layout_marginHorizontal="2dp"
+            android:text="@string/assist_plan" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/tools" style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"  android:layout_height="wrap_content"
+            android:minWidth="0dp" android:minHeight="54dp" android:paddingHorizontal="6dp" android:layout_marginHorizontal="2dp"
+            android:text="@string/assist_tools" />
+    </LinearLayout>
+</ScrollView>

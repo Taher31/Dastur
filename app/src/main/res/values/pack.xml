@@ -1,0 +1,7 @@
+<resources>
+    <string name="import_pack">انتخاب فایل encoder.int4.onnx نسخه ۱٫۵</string>
+    <string name="remove_pack">حذف بستهٔ دیکتهٔ دقیق</string>
+    <string name="remove_pack_question">بستهٔ دیکتهٔ دقیق از حافظهٔ برنامه حذف شود؟ برای استفادهٔ دوباره به فایل مدل نیاز داری.</string>
+    <string name="pack_missing">برای فعال کردن دیکتهٔ دقیق و تبدیل فایل، بستهٔ آفلاین شنوا ۱٫۵ (۴۴٫۳ مگابایت) را انتخاب کن. فرمان صوتی دستیار بدون آن هم کار می‌کند.</string>
+    <string name="pack_failed">فایل شنوا ۱٫۵ معتبر نیست یا ذخیره نشد. فایل کامل و فضای خالی گوشی را بررسی کن.</string>
+</resources>
