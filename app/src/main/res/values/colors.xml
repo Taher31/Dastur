@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#F4F6F8</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="teal_700">#0F766E</color>
+    <color name="teal_100">#CCFBF1</color>
+    <color name="teal_900">#134E4A</color>
+    <color name="slate_600">#475569</color>
+    <color name="text_primary">#0F172A</color>
+    <color name="text_secondary">#64748B</color>
+    <color name="divider">#E2E8F0</color>
+    <color name="ic_launcher_background">#0F1B2D</color>
+</resources>

@@ -1,0 +1,38 @@
+<resources>
+    <string name="app_name">Dastur</string>
+    <string name="subtitle">دستیار آفلاین تبدیل گفتار فارسی به متن — بدون اینترنت</string>
+
+    <string name="section_live">گفتار زنده</string>
+    <string name="section_file">تبدیل فایل صوتی</string>
+
+    <string name="status_loading">در حال بارگذاری مدل‌ها…</string>
+    <string name="status_ready">آماده — برای شروع ضبط را بزنید</string>
+    <string name="status_listening">در حال شنیدن…</string>
+    <string name="status_stopping">در حال پردازش آخرین جمله…</string>
+    <string name="status_load_failed">خطا در بارگذاری مدل: %1$s</string>
+
+    <string name="btn_start">شروع ضبط</string>
+    <string name="btn_stop">توقف</string>
+    <string name="btn_clear">پاک کردن</string>
+    <string name="btn_copy">کپی</string>
+    <string name="btn_share">اشتراک</string>
+    <string name="btn_pick_file">انتخاب فایل صوتی</string>
+    <string name="btn_pick_file_again">انتخاب فایل دیگر</string>
+
+    <string name="hint_live_empty">متن گفتار شما اینجا نمایش داده می‌شود…</string>
+    <string name="hint_file_empty">هنوز فایلی انتخاب نشده است. فایل‌های m4a، mp3، wav، ogg، flac و… پشتیبانی می‌شوند.</string>
+    <string name="file_decoding">در حال خواندن فایل صوتی…</string>
+    <string name="file_too_long">فایل بیش از %1$d دقیقه است؛ لطفاً فایل کوتاه‌تری انتخاب کنید.</string>
+    <string name="file_empty">فایل صوتی قابل‌خواندنی نبود.</string>
+    <string name="file_decoding_failed">خطا در خواندن فایل: %1$s</string>
+    <string name="file_transcribing">در حال تبدیل گفتار به متن… %1$d٪</string>
+    <string name="file_done">انجام شد (%1$s)</string>
+    <string name="file_no_speech">متنی تشخیص داده نشد.</string>
+
+    <string name="toast_copied">متن کپی شد</string>
+    <string name="toast_nothing_to_copy">متنی برای کپی وجود ندارد</string>
+    <string name="toast_permission_needed">برای ضبط صدا، دسترسی میکروفون لازم است</string>
+    <string name="error_mic">راه‌اندازی میکروفون ممکن نشد</string>
+
+    <string name="share_chooser_title">اشتراک‌گذاری متن</string>
+</resources>
