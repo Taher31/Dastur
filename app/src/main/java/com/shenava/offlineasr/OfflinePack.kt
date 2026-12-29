@@ -62,7 +62,7 @@ internal class OfflinePack(private val context: Context) {
         return dir
     }
 
-    private companion object {
+    companion object {
         const val SIZE = 46_478_407L
         const val HASH = "3d0a2dd7fa6b82d4e441b9fd988edaf48d8c62497055fad73898ce3dfec0c1a6"
     }

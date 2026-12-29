@@ -186,7 +186,7 @@ class AssistantActivity : AppCompatActivity() {
         report(getString(R.string.ai_analyzing_status))
         LlmHost.analyze(
             request = text,
-            timeoutMs = 15_000L,
+            timeoutMs = 45_000L,
             onPhase = { phase -> if (!isDestroyed) report(phase) },
             onDone = { outcome ->
                 if (!isDestroyed) {
@@ -367,7 +367,7 @@ class AssistantActivity : AppCompatActivity() {
         val active = prefs.getBoolean("follow", false)
         val choices = arrayOf("زنگ‌های داخلی دستیار", "انتخاب دستیار پیش‌فرض",
             if (active) "توقف بررسی اعلان واتساپ" else "بررسی اعلان واتساپ", "دسترسی اعلان‌ها در اندروید",
-            "هوش مصنوعی محلی (Qwen3-0.6B)")
+            "هوش مصنوعی محلی (Qwen3-0.6B)", "ارسال روزانه فایل در تلگرام")
         AlertDialog.Builder(this).setItems(choices) { _, i ->
             when (i) {
                 0 -> startActivity(Intent(this, AlarmListActivity::class.java))
@@ -392,6 +392,7 @@ class AssistantActivity : AppCompatActivity() {
                 } else report("این قابلیت به اندروید ۹ یا جدیدتر نیاز دارد.")
                 3 -> open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                 4 -> open(Intent(this, AiSettingsActivity::class.java))
+                5 -> open(Intent(this, com.shenava.offlineasr.telegram.TelegramActivity::class.java))
             }
         }.show()
     }

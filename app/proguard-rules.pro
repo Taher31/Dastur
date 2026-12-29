@@ -11,3 +11,4 @@
 # Google Play services geofencing receivers are resolved from the manifest.
 -keep class com.shenava.offlineasr.assistant.GeofenceReceiver { *; }
 -dontwarn org.conscrypt.**
+-keep class org.drinkless.tdlib.** { *; }

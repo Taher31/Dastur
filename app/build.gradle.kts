@@ -11,8 +11,8 @@ val targetAbis: List<String> =
     (project.findProperty("shenava.abis") as String?)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
         ?: listOf("arm64-v8a")
 
-val appVersionName = "1.2.0"
-val appVersionCode = 3
+val appVersionName = "1.3.0"
+val appVersionCode = 4
 
 // Only omit the full-context encoder. The similarly named streaming encoder is essential.
 val liteAssets = layout.buildDirectory.dir("generated/liteAssets")
@@ -98,7 +98,8 @@ android {
         }
     }
     sourceSets {
-        getByName("main").assets.setSrcDirs(emptyList<File>())
+        getByName("main").assets.setSrcDirs(listOf(".tdlib/assets"))
+        getByName("main").jniLibs.srcDir(".tdlib/jniLibs")
         getByName("full").assets.srcDir("src/main/assets")
         getByName("lite").assets.srcDir(liteAssets)
         getByName("ai").assets.srcDirs("src/main/assets", aiAssets)
@@ -166,6 +167,7 @@ tasks.matching { it.name.startsWith("preAi") && (it.name.endsWith("Build") || it
     .configureEach { dependsOn(prepareAiAssets) }
 
 dependencies {
+    implementation(files(".tdlib/tdlib.jar"))
     // sherpa-onnx runtime (Kotlin API + JNI libs for arm64-v8a / armeabi-v7a / x86 / x86_64)
     implementation(files("libs/sherpa-onnx-2.0.4.aar"))
 

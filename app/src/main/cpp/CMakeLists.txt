@@ -22,15 +22,26 @@ set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
 
+# Phones we target (Snapdragon 8-series, recent Exynos/Dimensity/Apple-class cores) are ARMv8.2
+# with dot-product and FP16 arithmetic. Without this ggml compiles plain baseline NEON, which is
+# several times slower for quantized matmuls. i8mm/SVE are left out because they are not
+# universal on ARMv8.2 devices.
+if (ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a" AND "${GGML_CPU_ARM_ARCH}" STREQUAL "")
+    set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "" FORCE)
+endif ()
+
 add_subdirectory("${LLAMA_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/llama.cpp" EXCLUDE_FROM_ALL)
 
 add_library(dastur_llm SHARED dastur_llm.cpp)
-target_link_libraries(dastur_llm PRIVATE llama ggml)
+find_library(log-lib log)
+target_link_libraries(dastur_llm PRIVATE llama ggml ${log-lib})
 set_target_properties(dastur_llm PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/out")
 
 # 16 KB page size devices (Android 15+): align ELF segments to 16 KB.
 target_link_options(dastur_llm PRIVATE "-Wl,-z,max-page-size=16384")
 
 # Keep the library small: strip symbols in the final shared object.
-target_compile_options(dastur_llm PRIVATE -O2 -fvisibility=hidden -fno-exceptions -fno-rtti)
+# Exceptions stay enabled (and are caught in dastur_llm.cpp) because llama.cpp signals sampler
+# errors with std::runtime_error; letting one escape would abort the whole app.
+target_compile_options(dastur_llm PRIVATE -O2 -fvisibility=hidden -fexceptions -fno-rtti)
 target_link_options(dastur_llm PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)

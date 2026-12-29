@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import com.shenava.offlineasr.assistant.Plan
 import java.time.LocalDateTime
 import java.util.concurrent.Executors
@@ -27,9 +28,10 @@ sealed interface AnalyzeOutcome {
  */
 object LlmHost {
     const val CONTEXT_SIZE = 1024
-    const val MAX_TOKENS = 140
+    const val MAX_TOKENS = 110
     const val IDLE_UNLOAD_MS = 180_000L
 
+    private const val TAG = "DasturLlm"
     private val worker = Executors.newSingleThreadExecutor { r ->
         Thread(r, "dastur-llm").apply { isDaemon = true }
     }
@@ -152,6 +154,7 @@ object LlmHost {
                     phase("کپی مدل داخلی: $percent٪")
                 }
             }
+            Log.i(TAG, "bundled model prepared in ${SystemClock.elapsedRealtime() - started} ms")
         }
         if (cancelled()) return AnalyzeOutcome.Cancelled
 
@@ -159,7 +162,9 @@ object LlmHost {
         if (h == 0L) {
             phase("بارگذاری مدل محلی…")
             val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+            val loadStart = SystemClock.elapsedRealtime()
             h = LlmNative.nativeCreate(model.file.absolutePath, threads, CONTEXT_SIZE)
+            Log.i(TAG, "model loaded in ${SystemClock.elapsedRealtime() - loadStart} ms, threads=$threads, handle=$h")
             if (h == 0L) return AnalyzeOutcome.Failed("بارگذاری مدل ممکن نشد؛ حافظهٔ آزاد را بررسی کن.")
             synchronized(lock) { handle = h }
         }
@@ -168,8 +173,12 @@ object LlmHost {
         val elapsed = SystemClock.elapsedRealtime() - started
         val budget = (timeoutMs - elapsed).coerceAtLeast(1_000L)
         phase("تحلیل با مدل محلی…")
-        val raw = LlmNative.nativeGenerate(h, LlmPrompt.build(request), LlmPrompt.GRAMMAR, MAX_TOKENS, budget)
+        val prompt = LlmPrompt.build(request)
+        val genStart = SystemClock.elapsedRealtime()
+        val raw = LlmNative.nativeGenerate(h, prompt, LlmPrompt.GRAMMAR, MAX_TOKENS, budget)
+        val genMs = SystemClock.elapsedRealtime() - genStart
         val millis = SystemClock.elapsedRealtime() - started
+        Log.i(TAG, "generate: $genMs ms (total $millis ms, budget $budget ms), chars=${raw.length}, raw=$raw")
         if (cancelled()) return AnalyzeOutcome.Cancelled
         val text = raw.trim()
         if (text.isEmpty()) return AnalyzeOutcome.Failed("مدل پاسخی نداد یا زمان تمام شد.", millis)

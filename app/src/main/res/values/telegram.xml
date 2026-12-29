@@ -1,0 +1,36 @@
+<resources>
+    <string name="tg_title">ارسال روزانه فایل در تلگرام</string>
+    <string name="tg_subtitle">با حساب شخصی خودتان، بدون ربات و بدون پریمیوم — فایل فقط یک‌بار در حافظهٔ خصوصی برنامه کپی می‌شود.</string>
+    <string name="tg_account_title">۱) ورود به حساب شخصی تلگرام</string>
+    <string name="tg_account_note">برای ساختن api_id و api_hash به my.telegram.org بروید (سرویس API را باز کنید). این مقادیر رمزنگاری‌شده با Keystore روی همین گوشی نگه داشته می‌شوند.</string>
+    <string name="tg_toggle_api">ویرایش api_id و api_hash</string>
+    <string name="tg_api_id_hint">api_id (عدد)</string>
+    <string name="tg_api_hash_hint">api_hash</string>
+    <string name="tg_save_api">ذخیرهٔ امن api_id و api_hash</string>
+    <string name="tg_phone_hint">شماره تلفن با کد کشور (مثلاً +98912…)</string>
+    <string name="tg_request_code">ارسال کد تأیید</string>
+    <string name="tg_code_hint">کد تأیید تلگرام</string>
+    <string name="tg_verify_code">تأیید کد</string>
+    <string name="tg_password_hint_default">رمز دومرحله‌ای (در صورت فعال‌بودن)</string>
+    <string name="tg_verify_password">تأیید رمز دومرحله‌ای</string>
+    <string name="tg_logout">خروج از حساب تلگرام</string>
+    <string name="tg_recipient_title">۲) گیرنده (فقط چت خصوصی یک انسان)</string>
+    <string name="tg_recipient_note">گیرنده با نام کاربری یا از مخاطبان تلگرام پیدا می‌شود. ربات، گروه، کانال و ارسال به خودتان پذیرفته نمی‌شود.</string>
+    <string name="tg_username_hint">نام کاربری مانند @username</string>
+    <string name="tg_resolve_username">پیدا کردن با نام کاربری</string>
+    <string name="tg_load_contacts">نمایش مخاطبان تلگرام</string>
+    <string name="tg_file_title">۳) فایل ثابت روزانه</string>
+    <string name="tg_pick_file">انتخاب فایل و کپی به حافظهٔ خصوصی برنامه</string>
+    <string name="tg_time_title">۴) ساعت ارسال</string>
+    <string name="tg_pick_time">انتخاب ساعت</string>
+    <string name="tg_summary_title">۵) خلاصه و تأیید نهایی</string>
+    <string name="tg_enable">تأیید و فعال‌سازی ارسال روزانه</string>
+    <string name="tg_disable">توقف و حذف زمان‌بندی و فایل کپی‌شده</string>
+    <string name="tg_exact_permission">اجازهٔ آلارم دقیق را بدهید</string>
+    <string name="tg_notification_note">برای نمایش وضعیت ارسال، اجازهٔ اعلان (Android 13+) لازم است.</string>
+    <string name="tg_confirm_title">تأیید ارسال روزانه</string>
+    <string name="tg_disable_title">توقف ارسال روزانه</string>
+    <string name="tg_contacts_empty">مخاطبی برای نمایش پیدا نشد.</string>
+    <string name="tg_cancel">لغو</string>
+    <string name="tg_ok">تأیید</string>
+</resources>

@@ -45,7 +45,13 @@ class AiSettingsActivity : AppCompatActivity() {
             }
         }
         ui.aiTest.setOnClickListener { runTest() }
-        ui.aiImport.setOnClickListener { picker.launch(arrayOf("*/*")) }
+        ui.aiImport.text = "دانلود یا انتخاب فایل مدل"
+        ui.aiImport.setOnClickListener {
+            com.shenava.offlineasr.PackDownload.choose(this, true, { picker.launch(arrayOf("*/*")) }) {
+                ui.aiEnabled.isChecked = true
+                refresh()
+            }
+        }
         ui.aiRemove.setOnClickListener {
             AlertDialog.Builder(this).setMessage(R.string.ai_remove_question)
                 .setNegativeButton("لغو", null)

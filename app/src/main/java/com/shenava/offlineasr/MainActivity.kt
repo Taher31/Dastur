@@ -80,7 +80,7 @@ class MainActivity : AppCompatActivity() {
         engine = Executors.newSingleThreadExecutor { r -> Thread(r, "shenava-asr-engine") }
         binding.btnPack.setOnClickListener {
             if (!modelsReady) {
-                pickModel.launch(arrayOf("*/*"))
+                PackDownload.choose(this, false, { pickModel.launch(arrayOf("*/*")) }) { loadModels() }
             } else {
                 AlertDialog.Builder(this).setMessage(R.string.remove_pack_question)
                     .setPositiveButton(R.string.remove_pack) { _, _ -> loadModels(remove = true) }

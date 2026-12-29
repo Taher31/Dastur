@@ -7,7 +7,7 @@
     <string name="ai_remove">حذف مدل از حافظهٔ برنامه</string>
     <string name="ai_engine">موتور: llama.cpp b13805 (CPU) • مدل: Qwen3-0.6B Q4_K_M از Unsloth • مجوز مدل: Apache-2.0</string>
     <string name="ai_runtime_missing">کتابخانهٔ بومی مدل محلی در این ساخت نیست.</string>
-    <string name="ai_folder_note">بعد از نصب: دانلود بدون اینترنت، بدون حساب کاربری. برای فرمان‌های ساده مدل اجرا نمی‌شود.</string>
+    <string name="ai_folder_note">دانلود اولیه اینترنت می‌خواهد. بعد از نصب، مدل روی گوشی و آفلاین اجرا می‌شود.</string>
     <string name="ai_testing">در حال اجرای مدل روی دستگاه…</string>
     <string name="ai_off">تحلیل با مدل خاموش است؛ فرمان‌های پایه و قواعد محلی کار می‌کنند.</string>
     <string name="ai_import_done">مدل با موفقیت نصب و تأیید شد.</string>
