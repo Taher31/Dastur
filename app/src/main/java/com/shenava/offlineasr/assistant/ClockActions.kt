@@ -72,6 +72,37 @@ class ClockActions(private val activity: AppCompatActivity, private val report: 
             else "زنگ ثبت نشد. زمان و دسترسی زنگ‌ها را بررسی کنید.")
     }
 
+    /** «هر شنبه ساعت هفت»: repeating internal alarm, confirmed by the caller first. */
+    fun weekly(plan: Plan.Weekly) {
+        if (plan.hour !in 0..23 || plan.minute !in 0..59 || plan.days.isEmpty()) {
+            return report("زمان زنگ هفتگی نامعتبر است.")
+        }
+        if (Build.VERSION.SDK_INT >= 31 && !activity.canSchedule()) {
+            val settings = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                Uri.parse("package:${activity.packageName}"))
+            runCatching { activity.startActivity(settings) }
+            return report("زنگ ثبت نشد. دسترسی «زنگ‌ها و یادآورها» را فعال کنید و دوباره فرمان بدهید.")
+        }
+        if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(
+                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 947)
+            return report("زنگ ثبت نشد. اعلان‌ها را برای نمایش دکمهٔ قطع زنگ فعال کنید و دوباره فرمان بدهید.")
+        }
+        if (!activity.canShowControls()) {
+            runCatching { activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)) }
+            return report("زنگ ثبت نشد. اعلان زنگ‌های دستیار را فعال کنید و دوباره فرمان بدهید.")
+        }
+        val alarm = WeeklyAlarms.add(activity, plan.hour, plan.minute, plan.days)
+        val scheduled = WeeklyAlarms.schedule(activity, alarm)
+        if (scheduled != null && scheduled.next != null) {
+            report("زنگ هفتگی ${scheduled.label()} ثبت شد. نوبت بعد: ${scheduled.next.toString().replace('T', ' ')}")
+        } else {
+            WeeklyAlarms.remove(activity, alarm.id)
+            report("زنگ ثبت نشد. زمان و دسترسی زنگ‌ها را بررسی کنید.")
+        }
+    }
+
     private fun handoff(intent: Intent): Boolean {
         val opened = runCatching {
             activity.startActivity(intent.putExtra(AlarmClock.EXTRA_SKIP_UI, false))
@@ -138,6 +169,7 @@ class AlarmRestoreReceiver : BroadcastReceiver() {
             if ((at.epoch() ?: 0L) <= System.currentTimeMillis()) context.cancelAlarm(at)
             else if (context.canSchedule()) context.schedule(at)
         }
+        WeeklyAlarms.rescheduleAll(context)
     }
 }
 
@@ -146,11 +178,20 @@ class AlarmListActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         val upcoming = times()
+        val weekly = WeeklyAlarms.all(this)
+        val labels = upcoming.map { it.toString().replace('T', ' ') } + weekly.map {
+            "${it.label()} • نوبت بعد: ${it.next?.toString()?.replace('T', ' ') ?: "—"}"
+        }
         val dialog = AlertDialog.Builder(this).setTitle("زنگ‌های دستیار").setOnCancelListener { finish() }
-        if (upcoming.isEmpty()) dialog.setMessage("زنگی در دستیار ثبت نشده است.")
-        else dialog.setItems(upcoming.map { it.toString().replace('T', ' ') }.toTypedArray()) { _, i ->
+        if (labels.isEmpty()) dialog.setMessage("زنگی در دستیار ثبت نشده است.")
+        else dialog.setItems(labels.toTypedArray()) { _, i ->
+            val cancel: () -> Unit = {
+                if (i < upcoming.size) cancelAlarm(upcoming[i])
+                else WeeklyAlarms.remove(this, weekly[i - upcoming.size].id)
+                finish()
+            }
             AlertDialog.Builder(this).setMessage("این زنگ لغو شود؟")
-                .setPositiveButton("لغو زنگ") { _, _ -> cancelAlarm(upcoming[i]) }
+                .setPositiveButton("لغو زنگ") { _, _ -> cancel() }
                 .setNegativeButton("بازگشت", null).setOnDismissListener { finish() }.show()
         }
         dialog.setNegativeButton("بستن") { _, _ -> finish() }.show()
@@ -174,9 +215,12 @@ class AlarmRingService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        val at = LocalDateTime.parse(intent.dataString!!.substringAfterLast('/'))
-        if (intent.action == RING && pending.contains(at.toString())) {
-            pending.edit().remove(at.toString()).apply()
+        val data = intent.dataString ?: run { stopSelf(startId); return START_NOT_STICKY }
+        val at = LocalDateTime.parse(data.substringAfterLast('/'))
+        val weeklyId = data.takeIf { it.startsWith("dastur://weekly/") }
+            ?.removePrefix("dastur://weekly/")?.substringBeforeLast('/')
+        if (intent.action == RING && (weeklyId != null || pending.contains(at.toString()))) {
+            if (weeklyId != null) WeeklyAlarms.onRing(this, weeklyId) else pending.edit().remove(at.toString()).apply()
             if (canShowControls()) ring(at)
         } else if (at == ringing && (intent.action == SNOOZE || intent.action == DISMISS)) {
             if (intent.action == SNOOZE && !schedule(LocalDateTime.now().plusMinutes(5).withNano(0))) {

@@ -1,0 +1,22 @@
+<resources>
+    <string name="ai_title">هوش مصنوعی محلی</string>
+    <string name="ai_subtitle">Qwen3-0.6B • Q4_K_M • llama.cpp • کاملاً روی گوشی، بدون اینترنت</string>
+    <string name="ai_enable">تحلیل درخواست‌های غیرمعمول با مدل محلی</string>
+    <string name="ai_test">تست واقعی با یک جملهٔ فارسی</string>
+    <string name="ai_import">انتخاب فایل مدل (Qwen3-0.6B-Q4_K_M.gguf)</string>
+    <string name="ai_remove">حذف مدل از حافظهٔ برنامه</string>
+    <string name="ai_engine">موتور: llama.cpp b13805 (CPU) • مدل: Qwen3-0.6B Q4_K_M از Unsloth • مجوز مدل: Apache-2.0</string>
+    <string name="ai_runtime_missing">کتابخانهٔ بومی مدل محلی در این ساخت نیست.</string>
+    <string name="ai_folder_note">بعد از نصب: دانلود بدون اینترنت، بدون حساب کاربری. برای فرمان‌های ساده مدل اجرا نمی‌شود.</string>
+    <string name="ai_testing">در حال اجرای مدل روی دستگاه…</string>
+    <string name="ai_off">تحلیل با مدل خاموش است؛ فرمان‌های پایه و قواعد محلی کار می‌کنند.</string>
+    <string name="ai_import_done">مدل با موفقیت نصب و تأیید شد.</string>
+    <string name="ai_import_failed">نصب مدل ممکن نشد: %1$s</string>
+    <string name="ai_removed">مدل از حافظهٔ برنامه حذف شد.</string>
+    <string name="ai_remove_question">مدل محلی (۳۹۷ مگابایت) از حافظهٔ برنامه حذف شود؟ نسخهٔ AI در درخواست بعدی دوباره از بسته کپی می‌کند؛ در نسخه‌های دیگر باید فایل مدل را دوباره انتخاب کنی.</string>
+    <string name="ai_analyzing_status">در حال تحلیل با مدل محلی…</string>
+    <string name="ai_cancelled">تحلیل با مدل لغو شد.</string>
+    <string name="ai_unknown">متوجه نشدم. جمله را ساده‌تر بگو؛ مثلاً «فردا ساعت هفت صبح بیدارم کن».</string>
+    <string name="ai_source">منبع نتیجه: مدل محلی Qwen3-0.6B (llama.cpp) • زمان: %1$s</string>
+    <string name="ai_plan_source">تحلیل با مدل محلی • %1$d میلی‌ثانیه</string>
+</resources>

@@ -62,6 +62,35 @@ class OrganizerPanel(
         }
     }
 
+    /** «شیر رو سه تا کن» from the command line or voice. */
+    fun adjustQuantity(item: String, quantity: String) {
+        host.lifecycleScope.launch {
+            val changed = withContext(Dispatchers.IO) { store.adjustQuantity(item, quantity) }
+            if (changed == null) {
+                report("«$item» در لیست خرید پیدا نشد.")
+            } else {
+                show(ListKind.SHOPPING)
+                report("«${changed.first}» به «${changed.second}» تغییر کرد.")
+            }
+        }
+    }
+
+    /** «فقط شیر رو حذف کن» with an undo action. */
+    fun removeItem(kind: ListKind, item: String) {
+        host.lifecycleScope.launch {
+            val removed = withContext(Dispatchers.IO) { store.removeMatching(kind, item) }
+            if (removed == null) {
+                report("«$item» در ${kind.title} پیدا نشد.")
+                return@launch
+            }
+            show(kind)
+            com.google.android.material.snackbar.Snackbar.make(ui.root, "«${removed.label}» حذف شد", 5000)
+                .setAction("بازگردانی") {
+                    add(Plan.Add(kind, listOf(removed.label), removed.due), removed.sender)
+                }.show()
+        }
+    }
+
     fun show(kind: ListKind = selected) {
         selected = kind
         ui.heading.text = kind.title

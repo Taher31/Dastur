@@ -82,6 +82,34 @@ class Organizer private constructor(private val context: Context) :
         context.getSystemService(NotificationManager::class.java).cancel("entry", id.toInt())
     }
 
+    /**
+     * «شیر رو سه تا کن»: rewrites the matching shopping row, keeping the row id so the list
+     * order and any reminder stay untouched. Returns the old and new label, or null.
+     */
+    @Synchronized fun adjustQuantity(item: String, quantity: String): Pair<String, String>? {
+        val wanted = normalize(item)
+        val row = entries(ListKind.SHOPPING).firstOrNull {
+            normalize(it.label) == wanted || normalize(itemNoun(it.label)) == wanted
+        } ?: return null
+        val noun = itemNoun(row.label)
+        val newLabel = "$quantity $noun".trim()
+        if (normalize(newLabel) != normalize(row.label)) {
+            writableDatabase.update("entries", ContentValues().apply { put("label", newLabel) },
+                "id=?", arrayOf(row.id.toString()))
+        }
+        return row.label to newLabel
+    }
+
+    /** Removes the first row matching [item] and returns it so the UI can offer undo. */
+    @Synchronized fun removeMatching(kind: ListKind, item: String): Entry? {
+        val wanted = normalize(item)
+        val row = entries(kind).firstOrNull {
+            normalize(it.label) == wanted || normalize(itemNoun(it.label)) == wanted
+        } ?: return null
+        remove(row.id)
+        return row
+    }
+
     fun observe(sender: String, time: Long) {
         writableDatabase.execSQL(
             "UPDATE entries SET observed=1 WHERE sender=? AND created < ? AND observed=0",

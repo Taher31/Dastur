@@ -12,3 +12,7 @@
 *.aab
 /dist/
 .kotlin/
+
+/models/
+/app/src/main/assets/models/
+

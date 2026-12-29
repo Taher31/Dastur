@@ -1,5 +1,6 @@
 package com.shenava.offlineasr.assistant
 
+import java.time.DayOfWeek
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -49,10 +50,23 @@ class ClockParserTest {
             "تایمر 999999999999999 ساعت", "تایمر ۲۴ ساعت و ۱ ثانیه", "تایمر ده",
             "تایمر ده دقیقه و دو دقیقه", "تایمر ده دقیقه نذار", "آلارم 25:00", "آلارم 07:60",
             "آلارم ۰۷:۱", "فردا صبح ساعت ۱۹ بیدارم کن", "فردا ساعت شش صبح بیدارم نکن",
-            "هر شنبه ساعت هفت صبح بیدارم کن", "فردا و پس فردا ۷ صبح آلارم بذار",
+            "شنبه ساعت هفت صبح بیدارم کن", "هر شنبه بیدارم کن", "هر شنبه ساعت هفت و هشت صبح بیدارم کن",
+            "فردا و پس فردا ۷ صبح آلارم بذار",
             "تایمر ۱ دقیقه و آلارم ساعت ۱۸", "آلارم ساعت هفت و هشت صبح",
             "آلارم هفت صبح و شیر بخر", "آلارم برای هفت صبح و هشت شب"
         ).forEach { assertTrue(it, parse(it) is Plan.Ask) }
+    }
+
+    @Test fun weeklyAlarmsUseOnlyTheRequestedWeekdays() {
+        assertEquals(Plan.Weekly(7, 0, listOf(DayOfWeek.SATURDAY)), parse("هر شنبه ساعت هفت صبح بیدارم کن"))
+        assertEquals(Plan.Weekly(7, 0, listOf(DayOfWeek.SATURDAY)), parse("شنبه‌ها ساعت هفت صبح بیدارم کن"))
+        assertEquals(
+            Plan.Weekly(6, 30, listOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)),
+            parse("هر دوشنبه و چهارشنبه ساعت شش و نیم صبح آلارم بذار"),
+        )
+        assertEquals(Plan.Weekly(8, 0, DayOfWeek.values().toList()), parse("هر روز ساعت ۸ صبح بیدارم کن"))
+        val ask = parse("هر شنبه ساعت ۷ بیدارم کن") as Plan.Ask
+        assertEquals(Plan.Weekly(7, 0, listOf(DayOfWeek.SATURDAY)), parse("${ask.prefix} صبح"))
     }
 
     @Test fun unrelatedCommandsDoNotClaimClockActions() {

@@ -10,8 +10,13 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Optional «وقتی رسیدم …» shopping reminder; requested only when the user sets a place. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
     <application
+        android:name=".DasturApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -45,6 +50,11 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <receiver android:name=".assistant.GeofenceReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="dastur.GEOFENCE" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".assistant.ReminderReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -54,6 +64,13 @@
             </intent-filter>
         </receiver>
         <activity android:name=".assistant.AlarmListActivity" android:exported="false" />
+        <activity android:name=".assistant.ai.AiSettingsActivity" android:exported="false" />
+        <service android:name=".assistant.MusicService" android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
         <service android:name=".assistant.AlarmRingService" android:exported="false"
             android:directBootAware="true" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".assistant.AlarmRestoreReceiver" android:exported="false"

@@ -1,5 +1,6 @@
 package com.shenava.offlineasr.assistant
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -30,7 +31,7 @@ object ClockParser {
         val actions = request.findAll(s).toList()
         if (actions.isEmpty()) return null
         if (actions.size != 1 || invalid.containsMatchIn(text)) return retry()
-        if (repeating.containsMatchIn(s)) return Plan.Ask("فعلاً فقط زنگ یک‌باره پشتیبانی می‌شود. برای چه روز و ساعتی؟", "آلارم")
+        if (repeating.containsMatchIn(s)) return weekly(s, text, now)
         val action = actions.single()
         // «یه تایمر» has an article, but «ساعت یک بیدارم کن» has an hour.
         val before = s.substring(0, action.range.first)
@@ -44,6 +45,60 @@ object ClockParser {
     }
 
     private fun retry() = Plan.Ask("فقط یک درخواست با زمان دقیق بگو، مثلاً «فردا ساعت هفت صبح بیدارم کن».")
+
+    private val weekdays = mapOf(
+        "شنبه" to DayOfWeek.SATURDAY, "یکشنبه" to DayOfWeek.SUNDAY, "دوشنبه" to DayOfWeek.MONDAY,
+        "سه‌شنبه" to DayOfWeek.TUESDAY, "چهارشنبه" to DayOfWeek.WEDNESDAY,
+        "پنجشنبه" to DayOfWeek.THURSDAY, "جمعه" to DayOfWeek.FRIDAY,
+    )
+
+    /**
+     * «هر شنبه ساعت هفت صبح بیدارم کن» / «شنبه‌ها …» / «هر روز ساعت ۸ …».
+     * A single weekday without «هر» or plural stays a clarification, never a guess.
+     */
+    private val weekdayNames = "شنبه|یکشنبه|دوشنبه|سه‌شنبه|چهارشنبه|پنجشنبه|جمعه"
+    private val dayList = Regex("""(?:هر\s+)?(?:$weekdayNames)(?:\s*ها)?(?:\s*(?:و|،|,)\s*(?:هر\s+)?(?:$weekdayNames)(?:\s*ها)?)*""")
+
+    private fun weekly(s: String, original: String, now: LocalDateTime): Plan {
+        val merged = s.replace(Regex("""(?<!\S)(یک|دو|سه|چهار|پنج) شنبه(?!\S)"""), "$1شنبه")
+        val tokens = merged.split(' ').filter { it.isNotEmpty() }
+        val days = tokens.mapNotNull { weekdays[it.removeSuffix("ها")] }.toSet()
+        val daily = "هر روز" in merged || "روزانه" in merged || "همه روزها" in merged
+        val explicit = daily || "هر" in tokens || "هفتگی" in tokens ||
+            tokens.any { it.endsWith("ها") && weekdays.containsKey(it.removeSuffix("ها")) } ||
+            tokens.zipWithNext().any { (day, suffix) -> suffix == "ها" && weekdays.containsKey(day) }
+        if (!explicit || (!daily && days.isEmpty())) {
+            return Plan.Ask("فعلاً فقط زنگ یک‌باره پشتیبانی می‌شود. برای چه روز و ساعتی؟", "آلارم")
+        }
+        val actions = request.findAll(merged).toList()
+        if (actions.size != 1 || invalid.containsMatchIn(original)) return retry()
+        val action = actions.single()
+        val before = merged.substring(0, action.range.first)
+        val body = dayList.replace(before + merged.substring(action.range.last + 1), " ")
+        val words = body.split(' ').filter { w ->
+            w.isNotBlank() && w !in filler && w !in setOf("هر", "ها", "هفتگی", "روزانه", "روز", "ساعت")
+        }
+        val foundPeriods = words.filter { it in periods }.distinct()
+        if (foundPeriods.size > 1) return retry()
+        val clock = words.filterNot { it in periods }
+        val dayLabel = if (daily) "هر روز" else days.sortedBy { it.value }.joinToString(" و ") { "هر ${dayName(it)}" }
+        if (clock.isEmpty()) {
+            return Plan.Ask("$dayLabel چه ساعتی؟", "آلارم $dayLabel")
+        }
+        // Resolve against tomorrow so any valid wall time works regardless of today's clock.
+        val prefix = "آلارم $dayLabel ساعت ${clock.joinToString(" ")}"
+        val resolved = resolveTime(clock, foundPeriods.singleOrNull(), now.toLocalDate().plusDays(1), now, prefix)
+        return when (resolved) {
+            is Plan.Alarm -> Plan.Weekly(
+                resolved.at.hour, resolved.at.minute,
+                (if (daily) weekdays.values.toSet() else days).sortedBy { it.value },
+            )
+            is Plan.Ask -> resolved
+            else -> retry()
+        }
+    }
+
+    internal fun dayName(day: DayOfWeek): String = weekdays.entries.firstOrNull { it.value == day }?.key ?: day.name
 
     private fun number(words: List<String>): Int? {
         if (words.size == 1) {

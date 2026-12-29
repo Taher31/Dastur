@@ -1,11 +1,15 @@
 package com.shenava.offlineasr.assistant
 
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.LocalDateTime
+
+/** Why a request needs another turn: missing data in a known command, or nothing recognized. */
+enum class AskKind { CLARIFY, UNKNOWN }
 
 /** A plan describes a request. Parsing, including a future local model, never performs I/O. */
 sealed interface Plan {
-    data class Ask(val question: String, val prefix: String = "") : Plan
+    data class Ask(val question: String, val prefix: String = "", val kind: AskKind = AskKind.CLARIFY) : Plan
     data class Alarm(val at: LocalDateTime) : Plan
     data class Timer(val seconds: Int) : Plan
     data class Music(val query: String) : Plan
@@ -14,7 +18,26 @@ sealed interface Plan {
     data class Show(val list: ListKind) : Plan
     data class Contact(val name: String, val number: String) : Plan
     data class Draft(val name: String, val body: String, val whatsapp: Boolean) : Plan
+
+    /** «شیر رو سه تا کن»: change the quantity of an existing shopping row. */
+    data class Quantity(val item: String, val quantity: String) : Plan
+
+    /** «فقط شیر رو حذف کن»: remove one row from a list. */
+    data class Remove(val list: ListKind, val item: String) : Plan
+
+    /** «وقتی رسیدم سوپرمارکت لیستمو نشون بده»: optional arrival reminder for the shopping list. */
+    data class OnArrival(val place: String) : Plan
+
+    /** «هر شنبه ساعت هفت صبح بیدارم کن»: repeating weekly alarm on the internal alarm clock. */
+    data class Weekly(val hour: Int, val minute: Int, val days: List<DayOfWeek>) : Plan
 }
+
+private val quantityWords = "(?:یه|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|بیست|[0-9]{1,3})"
+private val quantityUnits = "(?:تا|کیلو|کیلوگرم|کیلوگرمی|کیلویی|گرم|گرمی|بسته|بسته‌ای|عددی|عدد|بطری|قوطی|شانه|دسته|جعبه|لیوان|قرص|ورق|کارتن|کیسه)"
+internal val quantityPrefix = Regex("^\\s*$quantityWords\\s*$quantityUnits?\\s+")
+
+/** The noun of a shopping row without its leading amount: «دو تا شیر» → «شیر». */
+fun itemNoun(label: String): String = label.replaceFirst(quantityPrefix, "").trim().ifEmpty { label }
 
 enum class ListKind(val title: String) {
     SHOPPING("خرید"), TASK("برنامه"), WAITING("منتظر پاسخ")
@@ -40,6 +63,9 @@ private val contact = Regex("""^(?:شماره )?(\+?[0-9 ]+) (?:رو |را )?(?:
 private val music = Regex("""^(.*?)(?:رو |را )?(?:برام )?(?:پخش کن|بذار گوش بدم)$""")
 private val items = Regex("""^(?:لیست خرید[: ]+|بخر |خرید[: ]+)(.+)|^(.+?) (?:رو |را )?(?:به (?:لیست )?خریدم? اضافه کن|می خوام بخرم|میخوام بخرم)$""")
 private val track = Regex("""^(?:دیروز |امروز )?به (.+?) پیام دادم(?: اگه تا (فردا|پس فردا) جواب نداد یادم (?:بنداز|بندازید))?$""")
+private val adjust = Regex("""^(?:فقط )?(.+?) (?:رو |را )?($quantityWords(?:\s*$quantityUnits)?) کن$""")
+private val removeRow = Regex("""^(.+?) (?:رو |را )?(?:حذف کن|پاک کن|بردار)$""")
+private val arrival = Regex("""^وقتی (?:رسیدم به|رسیدم|به) (.+?) (?:رو )?(?:لیستم|لیست خریدم|لیست خریدمو|لیستمو|لیستم رو|لیست خرید|خریدمو|خریدم) (?:رو |را )?(?:نشون بده|نشونم بده|نشان بده|باز کن|باز کن برام|یادم بنداز)$""")
 
 private fun personal(raw: String, now: LocalDateTime): Plan? {
     val s = normalize(raw)
@@ -47,6 +73,20 @@ private fun personal(raw: String, now: LocalDateTime): Plan? {
         val number = it.groupValues[1].replace(" ", "")
         if (!number.matches(Regex("""(?:09\d{9}|\+989\d{9})"""))) return Plan.Ask("شماره موبایل را با ۰۹ یا ‎+۹۸ وارد کن.")
         return Plan.Contact(it.groupValues[2], number)
+    }
+    arrival.matchEntire(s)?.let {
+        val place = it.groupValues[1].trim()
+        if (place.length in 1..40) return Plan.OnArrival(place)
+    }
+    adjust.matchEntire(s)?.let {
+        val item = it.groupValues[1].trim()
+        if (item.length in 1..60) return Plan.Quantity(item, it.groupValues[2].trim())
+    }
+    removeRow.matchEntire(s)?.let {
+        val item = it.groupValues[1].trim().removePrefix("فقط ").trim()
+        if (item.length in 1..60 && item !in setOf("همه", "همش", "لیست", "لیست خرید", "خرید")) {
+            return Plan.Remove(ListKind.SHOPPING, item)
+        }
     }
     if ("جواب ندادن" in s || "جواب نگرفتم" in s || "منتظر پاسخ" in s || "پیام های بی جواب" in s)
         return Plan.Show(ListKind.WAITING)
@@ -104,6 +144,6 @@ class CommandEngine(
         val request = if (prefix.isEmpty()) raw else "$prefix $raw"
         val now = LocalDateTime.now(clock)
         return rules.firstNotNullOfOrNull { it.match(request, now) }
-            ?: Plan.Ask("فرمان را نشناختم. مثلاً بگو «فردا ساعت هفت صبح بیدارم کن».")
+            ?: Plan.Ask("فرمان را نشناختم. مثلاً بگو «فردا ساعت هفت صبح بیدارم کن».", kind = AskKind.UNKNOWN)
     }
 }

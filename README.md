@@ -1,135 +1,100 @@
-# Dastur — دستیار
+# دستور (Dastur) — دستیار آفلاین فارسی برای اندروید
 
-**Offline Persian speech-to-text for Android.** Dictate in Persian (and English), or transcribe any audio file — entirely on your phone, with no internet connection and no account.
+یک دستیار فارسی روی گوشی: با یک جمله کار ثبت کن، در زمانش یادآوری بگیر، خرید و پیام و موسیقی و زنگ را با قواعد محلی مدیریت کن — و برای درخواست‌های غیرمعمول، **Qwen3-0.6B** به‌صورت محلی روی CPU فکر می‌کند. همه‌چیز آفلاین است؛ هیچ مجوز `INTERNET` در برنامه نیست.
 
-[![Download APK](https://img.shields.io/badge/⬇_Download_APK-v1.0_(126_MB)-0F766E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Taher31/Dastur/releases/latest/download/Dastur-1.0-arm64.apk)
-[![Requires Android](https://img.shields.io/badge/Android-8.0+-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#install)
-[![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge)](LICENSE)
+نسخه: **1.2.0 (versionCode 3)** • بسته: `com.shenava.offlineasr` • حداقل اندروید ۸ (API 26) • `arm64-v8a` • امضا با همان کلید نسخه‌های قبلی (`SHA-256: c2a7da65…f918a83`) — نصب روی نسخهٔ قبلی بدون پاک شدن داده انجام می‌شود.
 
-## Install
+## دریافت (فایل‌های محلی در `dist/`)
 
-**➡️ [Download the latest APK](https://github.com/Taher31/Dastur/releases/latest/download/Dastur-1.0-arm64.apk)** — or open the [Releases page](https://github.com/Taher31/Dastur/releases/latest).
+| نسخه | فایل | حجم | SHA-256 (کوتاه) | چه دارد |
+|---|---|---|---|---|
+| **AI** (کامل، آفلاین) | [Dastur-1.2.0-AI-arm64.apk](dist/Dastur-1.2.0-AI-arm64.apk) | ۵۰۸٫۷ مگابایت | `2f6ae1c5…b14ce8` | هر دو موتور گفتار شنوا + **Qwen3-0.6B Q4_K_M داخل APK** + موتور llama.cpp |
+| **Lite** | [Dastur-1.2.0-Lite-arm64.apk](dist/Dastur-1.2.0-Lite-arm64.apk) | ۸۶٫۱ مگابایت | `d9c232cb…7551d0` | گفتار جریانی (فرمان صوتی از نصب اول) + llama.cpp؛ بسته‌ها را جدا اضافه کن |
+| **Full** | [Dastur-1.2.0-Full-arm64.apk](dist/Dastur-1.2.0-Full-arm64.apk) | ۱۳۰٫۴ مگابایت | `7bc8528d…08236c` | هر دو موتور گفتار شنوا، بدون مدل زبانی (مسیر Full قبلی) |
 
-- Android **8.0+**, **arm64-v8a** phones (all modern devices)
-- Size: **126 MB** — models are bundled inside the APK, nothing is downloaded at runtime
-- Permissions: **microphone only**. The app has no `INTERNET` permission at all.
+فایل‌های اختیاری (برای Lite/Full) و مجوزها در همان پوشه:
 
-Install with adb:
+- [encoder.int4.onnx](dist/encoder.int4.onnx) (۴۴٫۳ مگابایت، `SHA-256: 3d0a2dd7…c0c1a6`) — انکودر دقیق شنوا ۱٫۵ برای «دیکته دقیق» و «تبدیل فایل» در Lite
+- [Qwen3-0.6B-Q4_K_M.gguf](dist/Qwen3-0.6B-Q4_K_M.gguf) (۳۷۸٫۳ مگابایت، `SHA-256: ac2d9771…d524a`) — مدل متنی برای افزودن دستی به Lite/Full
+- [packs.json](dist/packs.json) — مشخصات بسته‌ها • [LICENSE-model.txt](dist/LICENSE-model.txt) (GPL-3.0 شنوا) • [Qwen3-0.6B-LICENSE-Apache-2.0.txt](dist/Qwen3-0.6B-LICENSE-Apache-2.0.txt) • [SHA256SUMS.txt](dist/SHA256SUMS.txt)
 
-```bash
-adb install -r Dastur-1.0-arm64.apk
-```
-
-Or copy the APK to your phone and allow "Install unknown apps" for your file manager / browser.
-
-> The APK is signed with a test key. If you plan to publish on Google Play, sign it with your own keystore.
-
-## Features
-
-- **Live Persian dictation (two-pass)** — a cache-aware streaming encoder shows words as you speak (grey), and every finished sentence is re-decoded with the full-context encoder + beam search (black) for the best accuracy.
-- **Audio file transcription** — pick m4a, mp3, wav, ogg, flac, opus, 3gp… via the system file picker. Files are decoded with `MediaCodec`, converted to 16 kHz mono with a band-limited resampler, and transcribed with beam search. Long files are split at silent gaps (≤ 25 s per chunk).
-- **Copy / Share** the transcript.
-- **100% offline, CPU only** — no GPU, no ONNX download, no telemetry.
-- Works with mixed **Persian + English** speech (single model, no language switch needed).
-
-## Model & benchmarks
-
-[Dastur](https://github.com/Taher31/Dastur) runs **Shenava Rizeh v1.5** — a 60M-parameter Zipformer2 RNN-T transducer (int4/int8, exported for sherpa-onnx) — on top of the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) v2.0.4 runtime.
-
-| Item | Value |
-|---|---|
-| Model | Shenava Rizeh v1.5 (fine-tune of TinyASR `en-fa` on ~149 h of Persian speech) |
-| Architecture | Zipformer2 RNN-T, 60M params, int4 encoder / int8 decoder+joiner |
-| Languages | Persian (fa) + English (en) |
-| Model size in APK | ~86 MB (44.3 MB offline encoder + 39.5 MB streaming encoder + 2.3 MB decoder/joiner) |
-| Runtime libraries | ~36 MB (`libonnxruntime.so`, `libsherpa-onnx-*.so`, arm64-v8a) |
-
-Accuracy on the [PersianASR Triple Threat](https://huggingface.co/spaces/Reza2kn/PersianASR-TrippleThreat) benchmark (lower is better, no language model):
-
-| Engine / model | Score (TT) |
-|---|---|
-| Shenava Rizeh v1.5 + Persian LM (tinyasr engine) | 3.20 |
-| Shenava Rizeh v1.5, no LM (tinyasr engine) | 3.69 |
-| **Shenava Rizeh v1.5, sherpa-onnx int4 offline (this app)** | **4.24** |
-| Shenava Rizeh v1.5, sherpa-onnx streaming int4 (live pass) | 5.22 |
-| TinyASR `en-fa` original, no LM | 4.14 |
-
-> The best accuracy (3.20) needs the Persian 4-gram KenLM that ships with the original `tinyasr` engine. With sherpa-onnx, the full-context offline pass is the accuracy ceiling, and the streaming pass is only used while you speak.
-
-## How it works
-
-```
-microphone ──► AudioRecord (16 kHz PCM16) ──► 100 ms chunks ─┐
-                                                             ├─► OnlineRecognizer (streaming encoder, greedy)
-audio file ──► MediaExtractor/MediaCodec ──► mono ──► 16 kHz ┘          │
-                                                             sentence endpoint? (1.4 s silence)
-                                                                        ▼
-                                                             sentence audio ──► OfflineRecognizer
-                                                                                (full-context int4 encoder,
-                                                                                 modified beam search, beam 4)
-                                                                                        │
-                                                                                        ▼
-                                                                               final transcript
-
-audio file ──► OfflineRecognizer (beam 4), split at quiet 20 ms frames every ≤ 25 s
-```
-
-- All recognition work runs on one dedicated `shenava-asr-engine` thread; recognizers are only ever touched from that thread.
-- Models are loaded once in `onCreate` (a few seconds) and stay in memory until the app closes.
-- Each model uses `clamp(cores / 2, 2, 4)` ONNX Runtime threads.
-- The resampler is an exact rational polyphase FIR (windowed sinc, Blackman) so 48 k / 44.1 k / 24 k / 8 k … all land on 16 kHz with flat memory.
-
-## Project structure
-
-```
-app/
-  libs/sherpa-onnx-2.0.4.aar              sherpa-onnx runtime (Kotlin API + JNI libs)
-  src/main/assets/shenava/
-    encoder.int4.onnx                     44 MB  full-context encoder (second pass, files)
-    streaming/encoder.int4.onnx           40 MB  streaming encoder (live dictation)
-    decoder.int8.onnx                    1.3 MB
-    joiner.int8.onnx                     1.0 MB
-    tokens.txt                           2,080 tokens (Persian + English)
-  src/main/java/com/shenava/offlineasr/
-    Asr.kt                                recognizer setup, transcribe(), splitAtSilence()
-    MainActivity.kt                       single-screen UI, mic loop, two-pass pipeline, file flow
-    AudioDecoder.kt                       MediaExtractor/MediaCodec → 16 kHz mono float PCM
-    StreamingResampler.kt                 polyphase FIR resampler (pure Kotlin, unit-tested)
-  src/test/java/...                       10 unit tests (resampler, audio splitting)
-```
-
-## Build from source
-
-Requirements: JDK 17, Android SDK with `platforms;android-35` and `build-tools;35.0.0` (Android Studio includes them), Android 8.0+ device.
+نصب:
 
 ```bash
-./gradlew :app:assembleRelease        # release APK (signed with local debug key)
-./gradlew :app:assembleDebug          # debug APK
-./gradlew :app:testDebugUnitTest      # unit tests
-adb install -r app/build/outputs/apk/release/app-release.apk
+adb install -r dist/Dastur-1.2.0-AI-arm64.apk      # یا نسخه Lite
 ```
 
-Notes:
+یا فایل APK را به گوشی منتقل کن و «نصب از منابع ناشناس» را برای فایل‌منیجر اجازه بده. برای نصب دستی بسته‌ها در Lite/Full: بستهٔ گفتار از صفحهٔ «تبدیل گفتار» و مدل GGUF (۳۹۷ مگابایتی، حدود ۴۵۰ مگابایت فضای آزاد لازم است) از «تنظیمات ← هوش مصنوعی محلی» انتخاب می‌شود؛ اندازه و SHA-256 هر دو بررسی و فایل نامعتبر رد می‌شود.
 
-- The APK contains only `arm64-v8a` by default. To add other ABIs:
-  `./gradlew assembleDebug -Pshenava.abis=arm64-v8a,armeabi-v7a`
-- `settings.gradle.kts` lists Aliyun mirrors first (Google Maven / Maven Central / Gradle Plugin Portal) and falls back to the official repositories, and `gradle.properties` raises HTTP timeouts, so the build survives slow connections.
-- If Gradle prints `Failed connecting to Kotlin compile daemon`, it automatically continues with in-process compilation and the build still succeeds.
-- The 86 MB of model weights and the 55 MB runtime AAR are committed in this repository, so a fresh clone builds without downloading anything else.
+> امضا با کلید تست (debug keystore) است، نه کلید انتشار فروشگاه.
 
-## Limitations & roadmap
+## هوش مصنوعی محلی (Qwen3-0.6B روی llama.cpp)
 
-- **No Persian LM yet** — adding the 4-gram KenLM via the original `tinyasr` engine would improve accuracy to ~3.2 TT (needs KenLM cross-compiled for Android).
-- **No Silero VAD** — endpointing is done by sherpa-onnx's own silence rules; a VAD could cut battery use.
-- **File limit: 20 minutes** — longer files can be streamed into `OfflineRecognizer` with incremental chunking.
-- **System-wide voice keyboard** — wrap the same `Asr` helpers in an `InputMethodService` or `RecognitionService` to get dictation in every app.
-- **Other models** — swap the asset paths in `Asr.kt` for any sherpa-onnx transducer export.
+- **مدل:** Qwen3-0.6B، کوانت Q4_K_M از Unsloth — حجم دقیق `396,705,472` بایت، `SHA-256 = ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a` (مجوز Apache-2.0). فایل GGUF در نسخهٔ AI داخل APK (uncompressed) است و در Lite/Full با فایل‌گزین سیستم وارد می‌شود.
+- **موتور:** llama.cpp ثابت‌شده روی **b13805** (سورس در `third_party/llama.cpp`، فقط بخش کتابخانه؛ CPU فقط، `n_gpu_layers=0`) با NDK r27c / CMake / JNI در `app/src/main/cpp/dastur_llm.cpp` → `libdastur_llm.so` (۵٫۳ مگابایت، AArch64، صفحات ۱۶ کیلوبایتی، فقط `libc/libm/libdl`).
+- **مسیر تصمیم:** اول قواعد محلی (`CommandEngine`: ساعت، تایمر، زنگ هفتگی، خرید، پیام، مخاطب، موسیقی، ژئوفنس). فقط وقتی هیچ قاعده‌ای درخواست را نفهمید (`AskKind.UNKNOWN`) و مدل روشن باشد، مدل اجرا می‌شود. موارد «رفع ابهام» (`AskKind.CLARIFY`) هرگز به مدل نمی‌روند.
+- **خروجی محدود:** قالب چت Qwen3 با `/no_think` (تفکر خاموش) + **گرامر GBNF** (`LlmPrompt.GRAMMAR`) که مدل را مجبور به تولید یک JSON با کلیدهای ثابت و ترتیب ثابت می‌کند (اقلام خرید فقط حروف فارسی)؛ تولید greedy و حداکثر ۱۴۰ توکن.
+- **اعتبارسنجی قطعی:** `PlanJson` نوع فرمان را فقط از فهرست مجاز می‌پذیرد، تاریخ/ساعت را با ساعت و تقویم دستگاه حساب می‌کند و **بررسی شاهد** دارد: اگر زمان/طول/شماره/متن پیام/اقلام در جملهٔ کاربر نباشد، پیشنهاد مدل دور ریخته می‌شود. زنگ، پیام، ثبت مخاطب و افزودن به لیست همیشه اول تأیید کاربر را می‌خواهند.
+- **مدیریت منابع:** بارگذاری تنبل در اولین نیاز (نه در شروع برنامه و نه روی نخ UI)، یک درخواست هم‌زمان، لغو واقعی (`nativeCancel`)، مهلت ۱۵ ثانیه‌ای، آزادسازی پس از ۳ دقیقه بیکاری و با فشار حافظه (`onTrimMemory`/`onLowMemory`). خطای مدل فقط همان مسیر را زمین می‌زند؛ قواعد پایه کار می‌کنند.
+- **تنظیمات (تنظیمات ← هوش مصنوعی محلی):** وضعیت/حجم/مجوز مدل، کلید روشن/خاموش تحلیل، انتخاب فایل، حذف مدل، و **تست واقعی یک جملهٔ فارسی** («فردا ساعت هفت صبح یادم بنداز دارو بخورم») که خروجی خام مدل، نتیجهٔ تفسیرشده، منبع و زمان را نشان می‌دهد. در نسخهٔ AI اولین استفاده، مدل را با پیشرفت و بررسی هش از APK به حافظهٔ خصوصی کپی می‌کند (فقط یک بار).
 
-## Credits & license
+## امکانات دستیار
 
-- Model: [Reza2kn/Shenava-Rizeh-v1.5-sherpa-onnx](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5-sherpa-onnx) → [Shenava Rizeh v1.5](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5) — base model and engine [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr)
-- Runtime: [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) v2.0.4 (Apache-2.0)
-- Architecture: Zipformer2 from [k2-fsa/icefall](https://github.com/k2-fsa/icefall)
-- Voice activity detection: [Silero VAD](https://github.com/snakers4/silero-vad) (MIT)
+- **صفحه اصلی فارسی/RTL** با ورودی تایپ و دکمهٔ «بگو»؛ ضبط فقط با لمس کاربر. فرمان با **نگه‌داشتن/رها کردن** یا لمس پایان گفتار تمام می‌شود و فقط متن نهایی همان نوبت تفسیر می‌شود.
+- **ساعت و یادآوری:** زنگ یک‌باره با آلارم داخلی (`setAlarmClock`، اعلان «قطع زنگ / ۵ دقیقه بعد»، پخش واقعی با صدای زنگ، تعویق، بازیابی بعد از ری‌استارت/تغییر ساعت/منطقه زمانی، device-protected storage) یا سپردن به برنامهٔ ساعت برای امروز/فردا؛ تایمر؛ **زنگ‌های هفتگی** («هر شنبه ساعت هفت»، «شنبه‌ها»، «هر روز») با نمایش نوبت بعد و حذف از «زنگ‌های دستیار»؛ یادآوری قرار/کار با تاریخ شمسی در پیش‌نمایش.
+- **خرید و برنامه:** ساخت اقلام با مقدار، «شیر رو سه تا کن»، «فقط شیر رو حذف کن» با بازگردانی، تیک/انجام شد، یادآوری زمانی، چیدن برنامهٔ هفته در بازه‌های نیم‌ساعته ۹ تا ۱۷ (فقط کارهای داخل دستیار).
+- **اصلاح پیش‌نویس:** «نه، ساعت پنج» جملهٔ قبلی را با همان روز/بازه بازنویسی و دوباره تفسیر می‌کند.
+- **مخاطب و پیام:** انتخاب مخاطب با انتخاب‌گر سیستم (بدون مجوز دفترچه تلفن)، تأیید شماره و متن، پیش‌نویس واتساپ/پیامک با Intent رسمی، ثبت مخاطب با فرم سیستم، پیشنهاد پیگیری «فرستادم»؛ پیگیری «منتظر پاسخ» با یادآوری و بررسی اختیاری اعلان واتساپ (NotificationListenerService با اجازهٔ جداگانه، فقط شناسه/زمان/وضعیت، هرگز متن پیام).
+- **موسیقی محلی در پس‌زمینه:** Media3 ExoPlayer در `MediaSessionService` — اعلان و کنترل صفحهٔ قفل، تمرکز صوتی، توقف با کشیدن هدفون، «مکث/ادامه/بعدی»، جست‌وجو در MediaStore (عنوان/خواننده/آلبوم/نام فایل) با اولویت تطابق دقیق، و اگر مجوز کتابخانه نبود انتخاب فایل صوتی با فایل‌گزین. قبل از باز شدن میکروفون، پخش متوقف می‌شود.
+- **یادآوری ورود به فروشگاه (اختیاری):** «وقتی رسیدم سوپرمارکت لیستم رو نشون بده» → ذخیرهٔ موقعیت فعلی با نام و شعاع (۱۰۰ تا ۵۰۰ متر)، Geofencing سرویس‌های گوگل پلی، اعلان ورود با لینک مستقیم به لیست خرید و جلوگیری از تکرار (حداقل ۳۰ دقیقه). در نبود Play services/مجوز/سرویس مکان، پیام روشن + **میان‌بر دستی «لیست خرید»** برای صفحهٔ اصلی.
+- **دسترسی سریع:** کاشی تنظیمات سریع، نقش دستیار پیش‌فرض (Android 10+)، Intentهای `ASSIST`/`MAIN`.
+- **دیکته و فایل:** همان قابلیت‌های نسخهٔ ۱٫۰ (گفتار زندهٔ دو پاس و تبدیل فایل با کپی/اشتراک) دست‌نخورده باقی مانده و دیکتهٔ معمولی/متن فایل هرگز فرمان اجرا نمی‌کند.
+- **حریم خصوصی:** بدون INTERNET؛ `allowBackup=false`؛ دادهٔ خصوصی در فضای no-backup؛ متن/شماره در لاگ نوشته نمی‌شود؛ بررسی اعلان‌ها و مکان پیش‌فرض خاموش‌اند.
 
-Licensed under **GPL-3.0** (see [LICENSE](LICENSE)), because the bundled model weights are GPL-3.0.
+## آزمون‌ها و نتایج (آنچه واقعاً اجرا شد)
+
+| آزمون | نتیجه |
+|---|---|
+| تست‌های واحد هر سه flavor (`testLiteDebugUnitTest`، `testFullDebugUnitTest`، `testAiDebugUnitTest`) | **۴۵ تست، ۰ خطا** در هر سه (قواعد، ساعت/هفته، Revision، PlanJson، محافظ شاهد، fixtureهای مدل واقعی، ریسمپلر، برش صوت) |
+| Lint هر سه flavor (`lintAiDebug`، `lintLiteDebug`، `lintFullDebug`) | بدون خطا |
+| ساخت release با R8/shrink (`assembleAiRelease`، `assembleLiteRelease`، `assembleFullRelease`) | موفق |
+| بررسی APK | `apksigner verify` ✓ امضای قبلی (`c2a7da65…`)؛ `aapt2`: `1.2.0`/`3`، فقط `arm64-v8a`؛ `zipalign -c -P 16` ✓ |
+| محتوای AI | GGUF داخل APK: `396,705,472` بایت و SHA-256 دقیقاً `ac2d9771…d524a`، stored؛ هر دو انکودر شنوا؛ `libdastur_llm.so` |
+| محتوای Lite | بدون GGUF و بدون انکودر کامل شنوا؛ فقط انکودر جریانی ۳۹٫۵ مگابایتی + `libdastur_llm.so` |
+| اجرای واقعی Qwen (میزبان، همان GGUF) | ۱۶ درخواست فارسی با همان prompt/گرامر برنامه: ۶ فرمان درست (پیام پیامکی، زنگ فردا ۸، تایمر ۱۸۰۰ ثانیه، افزودن «شیر، نان، پنیر»، نمایش خرید، زنگ فردا ۸)، ۵ پرسش/رفع ابهام، ۵ مورد توسط محافظ شاهد رد شد (صفر اقدام نادرست پس از محافظ) |
+| سرعت میزبان (CPU ۸ رشته) | prompt ≈ ۱۱۰۰ توکن: ۳٫۷ ثانیه؛ تولید ≈ ۴۱ توکن/ثانیه در این CPU |
+
+جزئیات اجرای واقعی مدل روی میزبان (b13805، همان فایل GGUF، دمای ۰ و گرامر برنامه): خروجی‌های خام در `app/build/host/out/` تولید و در `app/src/test/resources/model_fixtures.tsv` ثبت شده‌اند و `RealModelFixturesTest` همان‌ها را با `PlanJson` + محافظ شاهد replay می‌کند. برای تکرار: `scripts/host-eval.ps1` (نیازمند فایل‌های `llama-completion.exe` نسخهٔ b13805).
+
+### تست‌نشده روی گوشی واقعی
+
+این محیط شبیه‌ساز/گوشی اندروید در اختیار نداشت؛ موارد زیر **فقط از نظر کد و ساخت بررسی شده‌اند** و باید روی گوشی آزمایش شوند:
+
+- اجرای `libdastur_llm.so` روی arm64 (بارگذاری، تولید فارسی، لغو، کپی اولیهٔ ۳۹۷ مگابایتی در AI) و زمان پاسخ واقعی روی گوشی
+- نصب/ارتقا روی نسخهٔ ۱٫۱٫۰، شروع سرد/گرم، مصرف باتری و RAM
+- پخش پس‌زمینهٔ Media3، کنترل صفحهٔ قفل، قطع هدفون؛ زنگ در حالت صفحه‌خاموش/Doze؛ ژئوفنس با Play services؛ اعلان‌های واتساپ؛ کاشی و نقش دستیار
+
+محدودیت‌های شناخته‌شده: دقت مدل ۰٫۶B برای جمله‌های پیچیده محدود است (تأیید کاربر جلوی اقدام اشتباه را می‌گیرد و موارد بی‌شاهد رد می‌شوند)؛ مدل زبانی در نسخهٔ AI حدود ۳۹۷ مگابایت به حجم APK اضافه می‌کند؛ شتاب GPU/NNAPI فعال نیست (CPU پایه است)؛ «هر روز/هفتگی» فقط برای زنگ‌ها پیاده شده است.
+
+## ساخت از سورس
+
+نیاز: JDK 17، Android SDK 35، (برای بازسازی کتابخانهٔ بومی) NDK r27c + CMake ≥ 3.22 + Ninja.
+
+```bash
+# تست و ساخت نسخه‌های بدون مدل زبانی
+./gradlew testLiteDebugUnitTest testFullDebugUnitTest assembleLiteRelease assembleFullRelease
+
+# نسخهٔ AI: مسیر مدل تأییدشده (حجم و SHA-256 در تسک prepareAiAssets بررسی می‌شود)
+./gradlew testAiDebugUnitTest assembleAiRelease -Pdastur.model=/path/to/Qwen3-0.6B-Q4_K_M.gguf
+```
+
+- `-Pkotlin.compiler.execution.strategy=in-process` روی اینترنت/سیستم کند کمک می‌کند؛ `settings.gradle.kts` میرورها را اول امتحان می‌کند.
+- کتابخانهٔ بومی از قبل در `app/src/main/jniLibs/arm64-v8a/libdastur_llm.so` هست؛ برای بازسازی: `scripts/build-llm-android.ps1 -Ndk <ndk>` (سورس llama.cpp b13805 در `third_party/llama.cpp`).
+- مقایسهٔ خروجی مدل روی میزبان: `scripts/host-eval.ps1 -LlamaDir <dir> -Model <gguf>`.
+
+## مجوزها و منابع
+
+- اپ و مدل گفتار: **GPL-3.0** (مدل Shenava Rizeh v1.5 از Reza2kn، بر پایهٔ dkaraush/tinyasr) — [LICENSE](LICENSE)
+- Qwen3-0.6B: Apache-2.0 (Alibaba Cloud)؛ GGUF از [unsloth/Qwen3-0.6B-GGUF](https://huggingface.co/unsloth/Qwen3-0.6B-GGUF)
+- llama.cpp b13805: MIT (ggml-org/llama.cpp)؛ sherpa-onnx 2.0.4: Apache-2.0؛ AndroidX Media3: Apache-2.0
+- سرویس‌های گوگل پلی (Geofencing): تابع شرایط Google APIs
