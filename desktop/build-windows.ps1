@@ -1,8 +1,8 @@
 # Builds the portable Windows app "دستور نسخه دسکتاپ" (DasturDesktop.exe) with PyInstaller.
-# Usage: .\desktop\build-windows.ps1 -Python <python.exe> [-Version 1.0.0] [-SkipInstall]
+# Usage: .\desktop\build-windows.ps1 -Python <python.exe> [-Version 1.2.0] [-SkipInstall]
 param(
     [string]$Python = "python",
-    [string]$Version = "1.1.0",
+    [string]$Version = "1.2.0",
     [switch]$SkipInstall
 )
 $ErrorActionPreference = 'Stop'
@@ -61,8 +61,25 @@ Copy-Item (Join-Path $here 'README.fa.md') (Join-Path $outDir 'README-FA.txt') -
 $distRoot = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $distRoot | Out-Null
 $publicDir = Join-Path $distRoot 'DasturDesktop'
-if (Test-Path $publicDir) { Remove-Item $publicDir -Recurse -Force }
-Copy-Item $outDir $publicDir -Recurse -Force
+$existingExe = Join-Path $publicDir 'DasturDesktop.exe'
+$locked = $false
+if (Test-Path $existingExe) {
+    try {
+        $fs = [System.IO.File]::Open($existingExe, 'Open', 'ReadWrite', 'None')
+        $fs.Close()
+    } catch {
+        $locked = $true
+    }
+}
+if ($locked) {
+    $publicDir = Join-Path $distRoot "DasturDesktop-$Version"
+    if (Test-Path $publicDir) { Remove-Item $publicDir -Recurse -Force }
+    Copy-Item $outDir $publicDir -Recurse -Force
+    Write-Warning "dist\DasturDesktop is in use (running exe); published to $publicDir instead."
+} else {
+    if (Test-Path $publicDir) { Remove-Item $publicDir -Recurse -Force }
+    Copy-Item $outDir $publicDir -Recurse -Force
+}
 $zipPath = Join-Path $distRoot "DasturDesktop-$Version-win64.zip"
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem

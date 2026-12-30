@@ -19,17 +19,24 @@ HOTKEYS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 
 MODIFIER_NAMES = frozenset({"alt", "right alt", "ctrl", "right ctrl", "shift", "left shift", "right shift", "win"})
+TOGGLE_KEY = "f10"  # press once to start manual (hands-free) recording, press again to stop
 
 # Walking dictation: click the record button, talk for a few minutes, click again.
 MAX_RECORD_SECONDS = 300
 
 
 def app_data_dir() -> Path:
+    override = os.environ.get("DASTUR_DESKTOP_DATA")
+    if override:
+        return Path(override)
     base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
     return Path(base) / "DasturDesktop"
 
 
 def app_local_dir() -> Path:
+    override = os.environ.get("DASTUR_DESKTOP_LOCAL")
+    if override:
+        return Path(override)
     base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
     return Path(base) / "DasturDesktop"
 
@@ -39,6 +46,9 @@ class Settings:
     hotkey: str = "right_alt"
     auto_paste: bool = False
     auto_start: bool = False
+    # True: the bar is hidden while idle and only appears on demand (hold hotkey / F10 /
+    # recording). False: the compact bar stays visible at all times.
+    bar_on_demand: bool = True
     # Floating bar position (physical pixels): horizontal center and bottom edge.
     # None means the default (bottom center of the work area).
     bar_center_x: int | None = None
@@ -79,6 +89,7 @@ class Settings:
             hotkey=hotkey,
             auto_paste=bool(data.get("auto_paste", False)),
             auto_start=bool(data.get("auto_start", False)),
+            bar_on_demand=bool(data.get("bar_on_demand", True)),
             bar_center_x=opt_int(data.get("bar_center_x")),
             bar_bottom=opt_int(data.get("bar_bottom")),
         )
@@ -93,6 +104,7 @@ class Settings:
                         "hotkey": self.hotkey,
                         "auto_paste": self.auto_paste,
                         "auto_start": self.auto_start,
+                        "bar_on_demand": self.bar_on_demand,
                         "bar_center_x": self.bar_center_x,
                         "bar_bottom": self.bar_bottom,
                     },

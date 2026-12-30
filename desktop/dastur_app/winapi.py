@@ -270,6 +270,13 @@ def show_overlay(hwnd: int, x: int, y: int, w: int, h: int) -> None:
     user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
 
 
+def visible_window(hwnd: int) -> bool:
+    try:
+        return bool(user32.IsWindowVisible(wintypes.HWND(hwnd)))
+    except Exception:
+        return False
+
+
 def move_overlay(hwnd: int, x: int, y: int) -> None:
     """Moves an already visible overlay without resizing or activating it."""
     if not hwnd:

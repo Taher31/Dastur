@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import queue
 
-from .config import HOTKEYS, MODIFIER_NAMES, Settings
+from .config import HOTKEYS, MODIFIER_NAMES, TOGGLE_KEY, Settings
 
 log = logging.getLogger("dastur.hotkeys")
 
@@ -20,6 +20,7 @@ class HotkeyListener:
         self.settings = settings
         self.events = events
         self._held: str | None = None
+        self._toggle_held = False
         self._hook = None
         self._active = False
 
@@ -57,6 +58,11 @@ class HotkeyListener:
             if name == "esc":
                 self.events.put(("esc",))
                 return
+            if name == TOGGLE_KEY:
+                if not self._toggle_held:
+                    self._toggle_held = True
+                    self.events.put(("toggle_record",))
+                return
             names = self.active_names
             if name in names:
                 if self._held is None:
@@ -68,6 +74,9 @@ class HotkeyListener:
             if self._held is not None and name not in MODIFIER_NAMES:
                 self.events.put(("other_key", name))
         elif kind == "up":
+            if name == TOGGLE_KEY:
+                self._toggle_held = False
+                return
             if self._held is not None and name == self._held:
                 self._held = None
                 self.events.put(("hot_up",))

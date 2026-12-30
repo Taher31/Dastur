@@ -83,6 +83,7 @@ class UIHooks:
     set_hotkey: Callable[[str], None]
     set_auto_paste: Callable[[bool], None]
     set_auto_start: Callable[[bool], None]
+    set_bar_on_demand: Callable[[bool], None]
     record_clicked: Callable[[], None]
     open_settings: Callable[[], None]
     quit_app: Callable[[], None]
@@ -343,6 +344,31 @@ class DasturUI:
         )
         self._present(w, h, self.S(RADIUS_PILL))
 
+    def hide_bar(self) -> None:
+        """Removes the bar from the screen; the process keeps listening in the tray."""
+        self.state = "hidden"
+        self._collapse_at = None
+        self._fake_level = None
+        self._dragging = False
+        self._hit = []
+        self._result_text = ""
+        self._result_sub_item = None
+        self._hover = False
+        winapi.hide_overlay(self._hwnd)
+
+    def _collapse(self) -> None:
+        """Called after a result/error timeout or the close button."""
+        if self.settings.bar_on_demand:
+            self.hide_bar()
+        else:
+            self.show_idle()
+
+    def is_visible(self) -> bool:
+        try:
+            return bool(self._hwnd) and winapi.visible_window(self._hwnd)
+        except Exception:
+            return False
+
     def show_recording(self, mode: str = "hold", fake_level: Callable[[float], float] | None = None) -> None:
         self.state = "recording"
         self._record_mode = mode
@@ -396,7 +422,7 @@ class DasturUI:
         self.state = "result"
         self._fake_level = None
         self._collapse_remaining = 12.0
-        self._collapse_at = None if self._hover else time.monotonic() + self._collapse_remaining
+        self._collapse_at = time.monotonic() + self._collapse_remaining
 
         w = self.S(RESULT_W)
         pad = self.S(16)
@@ -464,7 +490,7 @@ class DasturUI:
         self.state = "error"
         self._fake_level = None
         self._collapse_remaining = 5.0
-        self._collapse_at = None if self._hover else time.monotonic() + self._collapse_remaining
+        self._collapse_at = time.monotonic() + self._collapse_remaining
         w = self.S(ERROR_W)
         pad = self.S(16)
         btn_area = self.S(64)
@@ -497,7 +523,10 @@ class DasturUI:
     def on_engine_ready(self, load_seconds: float) -> None:
         self.set_engine_status(f"مدل آفلاین شنوا — آماده ({fa_digits(f'{load_seconds:.1f}')} ثانیه)")
         if self.state == "loading":
-            self.show_idle()
+            if self.settings.bar_on_demand:
+                self.hide_bar()
+            else:
+                self.show_idle()
 
     def on_engine_error(self, message: str) -> None:
         self.set_engine_status(f"مدل بارگذاری نشد: {message}")
@@ -574,7 +603,7 @@ class DasturUI:
             elif st == "processing":
                 self._draw_spinner_at(now)
             if self._collapse_at is not None and now >= self._collapse_at and st in ("result", "error"):
-                self.show_idle()
+                self._collapse()
         except Exception:
             log.exception("tick failed")
         self.root.after(33, self._tick)
@@ -601,7 +630,7 @@ class DasturUI:
                 self._collapse_at = time.monotonic() + max(5.0, self._collapse_remaining)
             return
         if hit == "close":
-            self.show_idle()
+            self._collapse()
             return
         # anything else starts a drag
         self._dragging = True
@@ -668,12 +697,16 @@ class DasturUI:
 
     def _on_enter(self, _event=None) -> None:
         self._hover = True
+        if self.settings.bar_on_demand:
+            return
         if self.state in ("result", "error") and self._collapse_at is not None:
             self._collapse_remaining = max(2.0, self._collapse_at - time.monotonic())
             self._collapse_at = None
 
     def _on_leave(self, _event=None) -> None:
         self._hover = False
+        if self.settings.bar_on_demand:
+            return
         if self.state in ("result", "error") and self._collapse_at is None:
             self._collapse_at = time.monotonic() + max(2.5, self._collapse_remaining)
 
@@ -784,6 +817,21 @@ class DasturUI:
             font=self._font(11.5), anchor="e", highlightthickness=0, bd=0, pady=self.S(3), cursor="hand2",
         ).pack(fill="x", anchor="e")
 
+        ondemand_var = tk.BooleanVar(value=self.settings.bar_on_demand)
+        self._settings_vars["bar_on_demand"] = ondemand_var
+
+        def on_ondemand() -> None:
+            value = bool(ondemand_var.get())
+            self.settings.bar_on_demand = value
+            self.hooks.set_bar_on_demand(value)
+
+        tk.Checkbutton(
+            card, text="نوار فقط هنگام استفاده نمایش داده شود (در حالت آماده پنهان بماند)",
+            variable=ondemand_var, command=on_ondemand, bg=SCARD, fg=TEXT, selectcolor="#2E2E36",
+            activebackground=SCARD, activeforeground=TEXT, font=self._font(11.5), anchor="e",
+            highlightthickness=0, bd=0, pady=self.S(3), cursor="hand2",
+        ).pack(fill="x", anchor="e")
+
         tk.Label(card, text="مدل", bg=SCARD, fg=DIM, font=self._font(10), anchor="e").pack(
             fill="x", anchor="e", pady=(self.S(10), 0)
         )
@@ -796,9 +844,9 @@ class DasturUI:
         tk.Label(
             outer,
             text=(
-                "دکمهٔ سفید میکروفون در نوار را بزن تا ضبط شروع شود؛ دوباره بزن تا تمام شود.\n"
-                "نگه داشتن کلید صحبت هم کار می‌کند؛ Esc ضبط را لغو یا نتیجه را می‌بندد.\n"
-                "نوار را با کشیدن هر جا خواستی جابه‌جا کن؛ جایش ذخیره می‌شود."
+                "Alt را نگه دار و حرف بزن؛ با رها کردن، نوار پنهان می‌شود و متن کپی (و در صورت فعال بودن، درج) می‌شود.\n"
+                "ضبط دستی (راه رفتن): F10 را بزن تا شروع شود؛ با F10 یا دکمهٔ قرمز متوقفش کن. نوار در حالت بی‌کاری پنهان است.\n"
+                "نوار را با کشیدن هر جا خواستی جابه‌جا کن؛ جایش ذخیره می‌شود. Esc ضبط را لغو می‌کند."
             ),
             bg=SBG, fg=MUTED, font=self._font(10.5), anchor="e", justify="right",
         ).pack(fill="x", anchor="e", pady=(self.S(14), self.S(12)))
@@ -815,6 +863,8 @@ class DasturUI:
         self._settings_vars["hotkey"].set(self.settings.hotkey)
         self._settings_vars["auto_paste"].set(self.settings.auto_paste)
         self._settings_vars["auto_start"].set(self.settings.auto_start)
+        if "bar_on_demand" in self._settings_vars:
+            self._settings_vars["bar_on_demand"].set(self.settings.bar_on_demand)
         if self._engine_status_label is not None and self._engine_status_label.winfo_exists():
             self._engine_status_label.configure(text=self._engine_status)
 
