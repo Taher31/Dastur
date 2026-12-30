@@ -52,6 +52,18 @@ class RevisionTest {
         assertEquals(Plan.Music("شجریان"), engine.parse("آهنگ شجریان رو پخش کن"))
     }
 
+    @Test fun `journal notes are data, never commands, and the daily log opens by voice or text`() {
+        val note = engine.parse("یادداشت کن امروز رفتم بانک. با علی جلسه داشتم؛ شیر خریدم") as Plan.Add
+        assertEquals(ListKind.JOURNAL, note.list)
+        assertEquals(listOf("امروز رفتم بانک", "با علی جلسه داشتم", "شیر خریدم"), note.items)
+        // Commands inside the note text are stored as text only.
+        val tricky = engine.parse("یادداشت کن تایمر ۵ دقیقه بذار و آلارم نذار") as Plan.Add
+        assertEquals(ListKind.JOURNAL, tricky.list)
+        assertEquals(listOf("تایمر ۵ دقیقه بذار و آلارم نذار"), tricky.items)
+        assertEquals(Plan.Show(ListKind.JOURNAL), engine.parse("امروز چی کار کردم"))
+        assertEquals(Plan.Show(ListKind.JOURNAL), engine.parse("خلاصه امروز"))
+    }
+
     @Test fun `existing commands are not mistaken for list edits`() {
         assertEquals(Plan.Music("شجریان"), engine.parse("آهنگ شجریان رو پخش کن"))
         assertEquals(Plan.Timer(600), engine.parse("تایمر ده دقیقه‌ای بذار"))

@@ -11,8 +11,8 @@ val targetAbis: List<String> =
     (project.findProperty("shenava.abis") as String?)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
         ?: listOf("arm64-v8a")
 
-val appVersionName = "1.3.0"
-val appVersionCode = 4
+val appVersionName = "1.4.0"
+val appVersionCode = 5
 
 // Only omit the full-context encoder. The similarly named streaming encoder is essential.
 val liteAssets = layout.buildDirectory.dir("generated/liteAssets")

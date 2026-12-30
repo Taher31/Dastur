@@ -61,6 +61,7 @@ object PlanJson {
                 ListKind.SHOPPING -> listOf("بخر", "خرید", "لیست").any { it in request }
                 ListKind.TASK -> listOf("برنامه", "کار", "کارها", "امروز").any { it in request }
                 ListKind.WAITING -> listOf("پیام", "پاسخ", "جواب", "منتظر").any { it in request }
+                ListKind.JOURNAL -> listOf("روزنگار", "امروز", "کردم", "خلاصه", "گزارش").any { it in request }
             }
             is Plan.OnArrival, is Plan.Ask, is Plan.Control -> true
         }
@@ -227,13 +228,20 @@ object PlanJson {
     /** Deadlines are local days with a deterministic default reminder hour. */
     private fun deadline(due: String, now: LocalDateTime): LocalDateTime? {
         val today = now.toLocalDate()
+        if (due == "next_week") {
+            // «هفته آینده»: the Saturday that starts next week (Iranian week), morning reminder.
+            // From Saturday itself that is seven days later; on other days it is the coming Saturday.
+            val comingSaturday = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
+            val start = if (comingSaturday == today) comingSaturday.plusWeeks(1) else comingSaturday
+            return start.atTime(9, 0)
+        }
         val date = when (due) {
             "today" -> today
             "tomorrow" -> today.plusDays(1)
-            "friday" -> today.with(TemporalAdjusters.nextOrSame(DayOfWeek.FRIDAY))
+            "friday", "weekend" -> today.with(TemporalAdjusters.nextOrSame(DayOfWeek.FRIDAY))
             else -> return null
         }
         val at = date.atTime(20, 0)
-        return if (at > now) at else if (due == "friday") date.plusWeeks(1).atTime(20, 0) else today.plusDays(1).atTime(9, 0)
+        return if (at > now) at else if (due == "friday" || due == "weekend") date.plusWeeks(1).atTime(20, 0) else today.plusDays(1).atTime(9, 0)
     }
 }

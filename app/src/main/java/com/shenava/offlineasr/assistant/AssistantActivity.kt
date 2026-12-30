@@ -39,6 +39,7 @@ class AssistantActivity : AppCompatActivity() {
     private var query: String? = null
     private var lastCommand: String? = null // previous draft, for «نه، ساعت پنج» corrections
     private var arrivalName: String? = null
+    private val ringAnimators = mutableListOf<android.animation.Animator>()
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
@@ -99,7 +100,54 @@ class AssistantActivity : AppCompatActivity() {
         ui.cancel.setOnClickListener { cancel() }
         ui.tools.setOnClickListener { cancel(); startActivity(Intent(this, MainActivity::class.java)) }
         ui.settings.setOnClickListener { settings() }
+        ui.tvToday.text = java.time.LocalDate.now().displayDate()
+        for (chip in listOf(ui.chip1, ui.chip2, ui.chip3, ui.chip4, ui.chip5)) {
+            chip.setOnClickListener {
+                if (recording || modelBusy) return@setOnClickListener
+                ui.command.setText(chip.text)
+                ui.command.setSelection(ui.command.text.length)
+                submit()
+            }
+        }
         openList(state?.getString("list") ?: intent.getStringExtra("list"))
+    }
+
+    /** Soft pulsing rings around the gold mic button while the microphone is open. */
+    private fun animateRings(active: Boolean) {
+        ringAnimators.forEach { it.cancel() }
+        ringAnimators.clear()
+        val rings = listOf(ui.micRing to 0L, ui.micRing2 to 420L)
+        if (!active) {
+            for ((v, _) in rings) {
+                v.alpha = 0f
+                v.scaleX = 1f
+                v.scaleY = 1f
+            }
+            return
+        }
+        for ((v, delay) in rings) {
+            v.scaleX = 0.85f
+            v.scaleY = 0.85f
+            val set = android.animation.AnimatorSet()
+            set.playTogether(
+                android.animation.ObjectAnimator.ofFloat(v, android.view.View.SCALE_X, 0.85f, 1.18f),
+                android.animation.ObjectAnimator.ofFloat(v, android.view.View.SCALE_Y, 0.85f, 1.18f),
+                android.animation.ObjectAnimator.ofFloat(v, android.view.View.ALPHA, 0.9f, 0f),
+            )
+            set.duration = 1500
+            set.startDelay = delay
+            set.interpolator = android.view.animation.DecelerateInterpolator()
+            set.addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (recording) {
+                        set.startDelay = 0
+                        set.start()
+                    }
+                }
+            })
+            ringAnimators.add(set)
+            set.start()
+        }
     }
 
     private fun openList(name: String?) {
@@ -113,7 +161,11 @@ class AssistantActivity : AppCompatActivity() {
         outState.putString("list", panel.selected.name)
         super.onSaveInstanceState(outState)
     }
-    override fun onResume() { super.onResume(); panel.show() }
+    override fun onResume() {
+        super.onResume()
+        panel.show()
+        refreshDeviceAlarm()
+    }
     override fun onStop() {
         if (recording) cancel()
         super.onStop()
@@ -130,8 +182,10 @@ class AssistantActivity : AppCompatActivity() {
         recording = true
         ui.command.isEnabled = false
         ui.run.isEnabled = false
-        ui.mic.setText(R.string.assist_stop_command)
-        report("گوش می‌دهم… بعد از صحبت، پایان گفتار را بزن.")
+        ui.mic.setImageResource(R.drawable.ic_stop)
+        ui.mic.contentDescription = getString(R.string.assist_stop_command)
+        animateRings(true)
+        report("می‌شنوم… بعد از صحبت، دکمه را دوباره بزن.")
         recorder.start()
     }
     private fun resetVoice() {
@@ -139,7 +193,9 @@ class AssistantActivity : AppCompatActivity() {
         ui.command.isEnabled = true
         ui.run.isEnabled = true
         ui.mic.isEnabled = true
-        ui.mic.setText(R.string.assist_speech)
+        ui.mic.setImageResource(R.drawable.ic_mic)
+        ui.mic.contentDescription = getString(R.string.assist_speech)
+        animateRings(false)
     }
     private fun cancel() {
         if (modelBusy) LlmHost.cancel()
@@ -172,6 +228,31 @@ class AssistantActivity : AppCompatActivity() {
             return
         }
         handlePlan(plan)
+    }
+
+    /** Alarm confirmation: internal alarm (works for any date) or the phone's own clock app. */
+    private fun alarmChoice(at: java.time.LocalDateTime) {
+        AlertDialog.Builder(this)
+            .setMessage("زنگ برای ${at.display()}؟")
+            .setPositiveButton("ثبت") { _, _ -> clock.alarm(at) }
+            .setNeutralButton("ساعت گوشی") { _, _ -> clock.systemAlarm(at) }
+            .setNegativeButton("لغو", null)
+            .show()
+    }
+
+    private fun refreshDeviceAlarm() {
+        val info = runCatching { getSystemService(android.app.AlarmManager::class.java)?.nextAlarmClock }.getOrNull()
+        val whenText = info?.let {
+            java.time.LocalDateTime.ofInstant(
+                java.time.Instant.ofEpochMilli(it.triggerTime), java.time.ZoneId.systemDefault()
+            ).display()
+        }
+        if (whenText == null) {
+            ui.tvNextAlarm.visibility = android.view.View.GONE
+        } else {
+            ui.tvNextAlarm.visibility = android.view.View.VISIBLE
+            ui.tvNextAlarm.text = "زنگ بعدی گوشی: $whenText"
+        }
     }
 
     private fun runModel(text: String) {
@@ -218,7 +299,7 @@ class AssistantActivity : AppCompatActivity() {
         when (plan) {
             is Plan.Ask -> { prefix = plan.prefix; report(plan.question) }
             is Plan.Timer -> confirm("تایمر ${plan.seconds / 60} دقیقه و ${plan.seconds % 60} ثانیه؟") { clock.timer(plan.seconds) }
-            is Plan.Alarm -> confirm("زنگ یک‌باره برای ${plan.at.display()}؟") { clock.alarm(plan.at) }
+            is Plan.Alarm -> alarmChoice(plan.at)
             is Plan.Weekly -> confirm(
                 "زنگ هفتگی ${plan.days.joinToString("، ") { ClockParser.dayName(it) }} ساعت ${"%02d:%02d".format(plan.hour, plan.minute)}؟"
             ) { clock.weekly(plan) }
@@ -367,7 +448,7 @@ class AssistantActivity : AppCompatActivity() {
         val active = prefs.getBoolean("follow", false)
         val choices = arrayOf("زنگ‌های داخلی دستیار", "انتخاب دستیار پیش‌فرض",
             if (active) "توقف بررسی اعلان واتساپ" else "بررسی اعلان واتساپ", "دسترسی اعلان‌ها در اندروید",
-            "هوش مصنوعی محلی (Qwen3-0.6B)", "ارسال روزانه فایل در تلگرام")
+            "مدل محلی (Qwen3-0.6B)", "ارسال روزانه فایل در تلگرام")
         AlertDialog.Builder(this).setItems(choices) { _, i ->
             when (i) {
                 0 -> startActivity(Intent(this, AlarmListActivity::class.java))

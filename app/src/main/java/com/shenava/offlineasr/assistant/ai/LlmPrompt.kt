@@ -19,7 +19,7 @@ object LlmPrompt {
         control ::= "\"pause\"" | "\"resume\"" | "\"next\"" | "\"cancel\"" | "\"none\""
         list ::= "\"shopping\"" | "\"task\"" | "\"waiting\"" | "\"none\""
         day ::= "\"today\"" | "\"tomorrow\"" | "\"after_tomorrow\"" | "\"saturday\"" | "\"sunday\"" | "\"monday\"" | "\"tuesday\"" | "\"wednesday\"" | "\"thursday\"" | "\"friday\"" | "\"none\""
-        due ::= "\"today\"" | "\"tomorrow\"" | "\"friday\"" | "\"none\""
+        due ::= "\"today\"" | "\"tomorrow\"" | "\"friday\"" | "\"next_week\"" | "\"weekend\"" | "\"none\""
         channel ::= "\"whatsapp\"" | "\"sms\"" | "\"none\""
         hour ::= "-1" | [0-9] | [12][0-9]
         minute ::= [0-9] | [0-5][0-9]
@@ -44,7 +44,7 @@ object LlmPrompt {
         - kind=alarm: زنگ، آلارم، بیدارم کن، «یادآور/یادم بذار» با ساعت. hour ۲۴ساعته (۴ عصر=16)؛ اگر ساعت نگفته -1. day: today/tomorrow/after_tomorrow/نام روز هفته انگلیسی/none(نزدیک‌ترین بار). ساعت مبهم یا «هر ...» تکرارشونده → clarify.
         - kind=timer: تایمر یا «چند دقیقه دیگه یادآوری کن/خبرم کن»؛ seconds طول به ثانیه.
         - kind=music: فقط وقتی آهنگ خواسته شده؛ query نام آهنگ/خواننده از متن کاربر. مکث/ادامه/بعدی/قطع → control=pause/resume/next/cancel با kind=control.
-        - kind=add: خرید: list=shopping و هر قلم با مقدارش در items (اقلام را عیناً فارسی از جمله کاربر بنویس، نه حروف لاتین؛ فقط وقتی فعل خرید مثل «بخر» در جمله است). کار: list=task و due=today/tomorrow/friday/none. پیگیری پیام: list=waiting.
+        - kind=add: خرید: list=shopping و هر قلم با مقدارش در items (اقلام را عیناً فارسی از جمله کاربر بنویس، نه حروف لاتین؛ فقط وقتی فعل خرید مثل «بخر» در جمله است). کار: list=task و due=today/tomorrow/friday/weekend(آخر هفته)/next_week(هفته آینده)/none. پیگیری پیام: list=waiting.
         - kind=show: «چی باید بخرم»، «لیست خرید»، «برنامه‌ام» → list=shopping/task/waiting.
         - kind=contact: ذخیره شماره؛ name و number فقط ارقام 09...؛ شماره ناقص → clarify.
         - kind=draft: پیام؛ name مخاطب، body عین متن پیام، channel=whatsapp/sms؛ کانال نامعلوم → clarify.
@@ -63,6 +63,19 @@ object LlmPrompt {
     """.trimIndent()
 
     fun systemPrompt(): String = SYSTEM
+
+    /**
+     * Free-text prompt for the «روزنگار» summary (no grammar): the model tidies the user's
+     * daily notes into a short Persian report. Thinking stays off.
+     */
+    fun summaryPrompt(notes: List<String>, dateLabel: String): String = buildString {
+        append("<|im_start|>system\n")
+        append("تو دستیاری فارسی‌زبان هستی. یادداشت‌های روز کاربر را به یک گزارش کوتاه، مرتب و روان فارسی تبدیل کن؛ ")
+        append("اگر چند کار بوده، آن‌ها را مرتب و دسته‌بندی‌شده بنویس. فقط متن گزارش را بنویس و توضیح اضافه نده.\n/no_think<|im_end|>\n")
+        append("<|im_start|>user\nتاریخ: ").append(dateLabel).append("\nیادداشت‌های امروز:\n")
+        for (note in notes.take(20)) append("- ").append(note.take(200)).append('\n')
+        append("<|im_end|>\n<|im_start|>assistant\n")
+    }
 
     /**
      * Qwen3 ChatML prompt. Thinking is disabled for this turn (`/no_think`), and the grammar

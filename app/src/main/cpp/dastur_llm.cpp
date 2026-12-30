@@ -221,8 +221,10 @@ Java_com_shenava_offlineasr_assistant_ai_LlmNative_nativeGenerate(
     engine->cancel.store(false);
 
     const std::string prompt = to_std(env, promptJ);
+    // An empty grammar means free-form text generation (used for the journal summary);
+    // otherwise decoding is constrained to the single JSON object that the grammar describes.
     const std::string grammarText = to_std(env, grammarJ);
-    if (prompt.empty() || grammarText.empty() || maxTokens <= 0 || deadlineMillis <= 0) {
+    if (prompt.empty() || maxTokens <= 0 || deadlineMillis <= 0) {
         return env->NewStringUTF("");
     }
     const long long deadline = now_ms() + deadlineMillis;
@@ -278,13 +280,16 @@ Java_com_shenava_offlineasr_assistant_ai_LlmNative_nativeGenerate(
             return env->NewStringUTF("");
         }
         // The grammar is applied first; greedy then picks the best token the grammar still allows.
-        llama_sampler * grammar = llama_sampler_init_grammar(engine->vocab, grammarText.c_str(), "root");
-        if (grammar == nullptr) {
-            llama_sampler_free(chain);
-            llama_batch_ext_free(batch);
-            return env->NewStringUTF("");
+        // Without a grammar (free text), greedy alone drives decoding.
+        if (!grammarText.empty()) {
+            llama_sampler * grammar = llama_sampler_init_grammar(engine->vocab, grammarText.c_str(), "root");
+            if (grammar == nullptr) {
+                llama_sampler_free(chain);
+                llama_batch_ext_free(batch);
+                return env->NewStringUTF("");
+            }
+            llama_sampler_chain_add(chain, grammar);
         }
-        llama_sampler_chain_add(chain, grammar);
         llama_sampler_chain_add(chain, llama_sampler_init_greedy());
 
         out.reserve(1024);

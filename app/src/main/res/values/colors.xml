@@ -1,13 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#F4F6F8</color>
+    <!-- Dastur design tokens: deep navy, warm gold, airy blue-grey background. -->
+    <color name="bg">#F5F7FB</color>
+    <color name="bg_top">#EAF1F8</color>
     <color name="surface">#FFFFFF</color>
+    <color name="surface_muted">#F1F5FA</color>
+
+    <color name="navy">#062B54</color>
+    <color name="navy_deep">#03203F</color>
+    <color name="navy_soft">#0E3D72</color>
+    <color name="gold">#DBA033</color>
+    <color name="gold_dark">#C1871F</color>
+    <color name="gold_soft">#FBF1DC</color>
+    <color name="gold_ink">#8A5E10</color>
+
+    <!-- Legacy names still referenced across screens. -->
     <color name="teal_700">#062B54</color>
-    <color name="teal_100">#E3EDF8</color>
-    <color name="teal_900">#062B54</color>
-    <color name="slate_600">#475569</color>
-    <color name="text_primary">#0F172A</color>
-    <color name="text_secondary">#64748B</color>
-    <color name="divider">#E2E8F0</color>
+    <color name="teal_100">#E4EDF7</color>
+    <color name="teal_900">#04223F</color>
+    <color name="slate_600">#5B6B80</color>
+
+    <color name="text_primary">#0E2438</color>
+    <color name="text_secondary">#6B7B90</color>
+    <color name="divider">#E2EAF2</color>
+    <color name="hero_text">#FFFFFF</color>
+    <color name="hero_muted">#B9CBE0</color>
+    <color name="hero_field">#1FFFFFFF</color>
+    <color name="hero_stroke">#33FFFFFF</color>
+    <color name="success">#15803D</color>
     <color name="ic_launcher_background">#FFFFFF</color>
 </resources>

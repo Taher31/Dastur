@@ -72,6 +72,31 @@ class ClockActions(private val activity: AppCompatActivity, private val report: 
             else "زنگ ثبت نشد. زمان و دسترسی زنگ‌ها را بررسی کنید.")
     }
 
+    /**
+     * «زنگ گوشی»: hands the time to the phone's own clock app (Samsung Clock, Google Clock…).
+     * The system alarm form only stores a time of day, never a date — when the requested day is
+     * not the very next occurrence of that hour the user is told to double-check the day.
+     */
+    fun systemAlarm(at: LocalDateTime) {
+        val now = LocalDateTime.now()
+        val today = now.toLocalDate().atTime(at.toLocalTime())
+        val next = if (today > now) today else today.plusDays(1)
+        val label = String.format(java.util.Locale.US, "%02d:%02d", at.hour, at.minute)
+        val opened = runCatching {
+            activity.startActivity(Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, at.hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, at.minute)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, false))
+        }.isSuccess
+        if (!opened) {
+            report("برنامهٔ ساعت روی این گوشی باز نشد؛ از زنگ داخلی دستیار استفاده کن.")
+        } else if (at == next) {
+            report("در برنامهٔ ساعت گوشی باز شد؛ دکمهٔ ذخیره را بزن.")
+        } else {
+            report("در برنامهٔ ساعت، ساعت $label را ذخیره کن. ساعت گوشی فقط ساعت روز را نگه می‌دارد نه تاریخ؛ روز (${at.display().substringBefore('،')}) را خودت بررسی کن.")
+        }
+    }
+
     /** «هر شنبه ساعت هفت»: repeating internal alarm, confirmed by the caller first. */
     fun weekly(plan: Plan.Weekly) {
         if (plan.hour !in 0..23 || plan.minute !in 0..59 || plan.days.isEmpty()) {

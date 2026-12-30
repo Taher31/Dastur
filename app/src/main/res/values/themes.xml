@@ -1,19 +1,78 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.ShenavaAsr" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">@color/teal_700</item>
+        <item name="colorPrimary">@color/navy</item>
         <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorPrimaryContainer">@color/teal_100</item>
         <item name="colorOnPrimaryContainer">@color/teal_900</item>
-        <item name="colorSecondary">@color/slate_600</item>
+        <item name="colorSecondary">@color/gold_dark</item>
         <item name="colorOnSecondary">@android:color/white</item>
-        <item name="android:colorBackground">@color/bg</item>
+        <item name="colorSecondaryContainer">@color/gold_soft</item>
+        <item name="colorOnSecondaryContainer">@color/gold_ink</item>
         <item name="colorSurface">@color/surface</item>
+        <item name="colorSurfaceVariant">@color/surface_muted</item>
+        <item name="colorOutline">@color/divider</item>
+        <item name="android:colorBackground">@color/bg</item>
         <item name="android:windowBackground">@color/bg</item>
-        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_secondary</item>
+        <item name="materialButtonStyle">@style/Dastur.Button</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <style name="Dastur.Button" parent="Widget.Material3.Button">
+        <item name="cornerRadius">16dp</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="Dastur.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
+        <item name="cornerRadius">16dp</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="backgroundTint">@color/teal_100</item>
+        <item name="android:textColor">@color/navy</item>
+        <item name="iconTint">@color/navy</item>
+    </style>
+
+    <style name="Dastur.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="cornerRadius">16dp</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="strokeColor">@color/divider</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="iconTint">@color/navy</item>
+    </style>
+
+    <style name="Dastur.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="cornerRadius">14dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/navy</item>
+    </style>
+
+    <style name="Dastur.Card" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardBackgroundColor">@color/surface</item>
+        <item name="cardCornerRadius">22dp</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeColor">@color/divider</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="Dastur.Tab" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/tab_text</item>
+        <item name="android:background">@drawable/bg_tab</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:singleLine">true</item>
     </style>
 </resources>

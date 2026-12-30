@@ -40,7 +40,7 @@ internal val quantityPrefix = Regex("^\\s*$quantityWords\\s*$quantityUnits?\\s+"
 fun itemNoun(label: String): String = label.replaceFirst(quantityPrefix, "").trim().ifEmpty { label }
 
 enum class ListKind(val title: String) {
-    SHOPPING("خرید"), TASK("برنامه"), WAITING("منتظر پاسخ")
+    SHOPPING("خرید"), TASK("برنامه"), WAITING("منتظر پاسخ"), JOURNAL("روزنگار")
 }
 
 private val spaces = Regex("[\\s\\u200c\\u00a0]+")
@@ -63,6 +63,7 @@ private val contact = Regex("""^(?:شماره )?(\+?[0-9 ]+) (?:رو |را )?(?:
 private val music = Regex("""^(.*?)(?:رو |را )?(?:برام )?(?:پخش کن|بذار گوش بدم)$""")
 private val items = Regex("""^(?:لیست خرید[: ]+|بخر |خرید[: ]+)(.+)|^(.+?) (?:رو |را )?(?:به (?:لیست )?خریدم? اضافه کن|می خوام بخرم|میخوام بخرم)$""")
 private val track = Regex("""^(?:دیروز |امروز )?به (.+?) پیام دادم(?: اگه تا (فردا|پس فردا) جواب نداد یادم (?:بنداز|بندازید))?$""")
+private val journalAdd = Regex("""^\s*(?:یادداشت کن|توی روزنگار بنویس|به روزنگار اضافه کن|برای روزنگار بنویس|روزنگار)\s*[:،,\-]?\s+(.+)$""")
 private val adjust = Regex("""^(?:فقط )?(.+?) (?:رو |را )?($quantityWords(?:\s*$quantityUnits)?) کن$""")
 private val removeRow = Regex("""^(.+?) (?:رو |را )?(?:حذف کن|پاک کن|بردار)$""")
 private val arrival = Regex("""^وقتی (?:رسیدم به|رسیدم|به) (.+?) (?:رو )?(?:لیستم|لیست خریدم|لیست خریدمو|لیستمو|لیستم رو|لیست خرید|خریدمو|خریدم) (?:رو |را )?(?:نشون بده|نشونم بده|نشان بده|باز کن|باز کن برام|یادم بنداز)$""")
@@ -90,6 +91,10 @@ private fun personal(raw: String, now: LocalDateTime): Plan? {
     }
     if ("جواب ندادن" in s || "جواب نگرفتم" in s || "منتظر پاسخ" in s || "پیام های بی جواب" in s)
         return Plan.Show(ListKind.WAITING)
+    if (s in setOf(
+            "روزنگار", "روزنگار امروز", "روزنگارم", "امروز چی کار کردم", "امروز چیکار کردم",
+            "امروز چه کارهایی کردم", "خلاصه امروز", "گزارش امروز", "خلاصه کارهای امروز", "مرور امروز"
+        )) return Plan.Show(ListKind.JOURNAL)
     track.matchEntire(s)?.let {
         val after = when (it.groupValues[2]) { "فردا" -> 1L; "پس فردا" -> 2L; else -> null }
         return Plan.Add(ListKind.WAITING, listOf(it.groupValues[1]),
@@ -139,6 +144,11 @@ class CommandEngine(
         if (prefix.isEmpty()) draft.matchEntire(raw)?.let {
             val (name, channel, body) = it.destructured
             return Plan.Draft(name, body, channel.startsWith("وات"))
+        }
+        // «یادداشت کن امروز …»: the rest of the sentence is the user's journal text, never a command.
+        if (prefix.isEmpty()) journalAdd.matchEntire(raw)?.let {
+            val parts = it.groupValues[1].split(Regex("[.؛\\n]+")).map { p -> p.trim() }.filter { p -> p.isNotEmpty() }.take(8)
+            if (parts.isNotEmpty()) return Plan.Add(ListKind.JOURNAL, parts)
         }
         if (negative.containsMatchIn(s)) return Plan.Control.CANCEL
         val request = if (prefix.isEmpty()) raw else "$prefix $raw"

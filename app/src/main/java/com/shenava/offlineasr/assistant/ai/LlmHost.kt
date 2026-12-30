@@ -17,6 +17,9 @@ sealed interface AnalyzeOutcome {
     data object Cancelled : AnalyzeOutcome
 }
 
+/** Result of free-text generation (journal summary). */
+data class SummaryOutcome(val text: String?, val error: String?, val millis: Long)
+
 /**
  * App-scoped host for the local Qwen3-0.6B model.
  *
@@ -29,6 +32,7 @@ sealed interface AnalyzeOutcome {
 object LlmHost {
     const val CONTEXT_SIZE = 1024
     const val MAX_TOKENS = 110
+    const val SUMMARY_MAX_TOKENS = 160
     const val IDLE_UNLOAD_MS = 180_000L
 
     private const val TAG = "DasturLlm"
@@ -94,6 +98,99 @@ object LlmHost {
                 if (handle != 0L) main.postDelayed(idleUnload, IDLE_UNLOAD_MS)
             }
         }
+    }
+
+    /**
+     * Free-text generation for the journal summary («روزنگار امروز»). Uses the same worker,
+     * busy flag, cancel(), deadline and idle-unload rules as [analyze].
+     */
+    fun summarize(
+        notes: List<String>,
+        dateLabel: String,
+        timeoutMs: Long = 45_000L,
+        onPhase: (String) -> Unit = {},
+        onDone: (SummaryOutcome) -> Unit,
+    ) {
+        val model = store
+        if (model == null) {
+            onDone(SummaryOutcome(null, "انبار مدل آماده نیست.", 0))
+            return
+        }
+        if (notes.isEmpty()) {
+            onDone(SummaryOutcome(null, "یادداشتی برای خلاصه‌کردن نیست.", 0))
+            return
+        }
+        synchronized(lock) {
+            if (busy) {
+                onDone(SummaryOutcome(null, "در حال پردازش درخواست قبلی هستم.", 0))
+                return
+            }
+            busy = true
+            cancelRequested = false
+            main.removeCallbacks(idleUnload)
+        }
+        val started = SystemClock.elapsedRealtime()
+        val phase: (String) -> Unit = { message -> main.post { if (busy) onPhase(message) } }
+        worker.execute {
+            var outcome = SummaryOutcome(null, "خطای نامشخص", 0)
+            try {
+                outcome = runSummary(model, notes, dateLabel, timeoutMs, started, phase)
+            } catch (t: Throwable) {
+                outcome = SummaryOutcome(null, t.message ?: t.javaClass.simpleName, SystemClock.elapsedRealtime() - started)
+            } finally {
+                if (cancelRequested && outcome.text == null) outcome = SummaryOutcome(null, "لغو شد.", outcome.millis)
+                synchronized(lock) { busy = false }
+                val finalOutcome = outcome
+                main.post { onDone(finalOutcome) }
+                main.removeCallbacks(idleUnload)
+                if (handle != 0L) main.postDelayed(idleUnload, IDLE_UNLOAD_MS)
+            }
+        }
+    }
+
+    private fun runSummary(
+        model: ModelStore,
+        notes: List<String>,
+        dateLabel: String,
+        timeoutMs: Long,
+        started: Long,
+        phase: (String) -> Unit,
+    ): SummaryOutcome {
+        if (!LlmNative.load()) return SummaryOutcome(null, "کتابخانهٔ مدل محلی روی این نسخه در دسترس نیست.", 0)
+        if (!model.installed()) {
+            if (!model.bundled()) {
+                return SummaryOutcome(null, "مدل هوش مصنوعی نصب نیست. از تنظیمات، فایل مدل Qwen را انتخاب کن.", 0)
+            }
+            phase("آماده‌سازی مدل داخلی (فقط بار اول)…")
+            var last = -10
+            model.ensureBundled { percent ->
+                if (percent - last >= 10) {
+                    last = percent
+                    phase("کپی مدل داخلی: $percent٪")
+                }
+            }
+        }
+        if (cancelled()) return SummaryOutcome(null, "لغو شد.", SystemClock.elapsedRealtime() - started)
+        var h = handle
+        if (h == 0L) {
+            phase("بارگذاری مدل محلی…")
+            val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+            h = LlmNative.nativeCreate(model.file.absolutePath, threads, CONTEXT_SIZE)
+            if (h == 0L) return SummaryOutcome(null, "بارگذاری مدل ممکن نشد؛ حافظهٔ آزاد را بررسی کن.", 0)
+            synchronized(lock) { handle = h }
+        }
+        if (cancelled()) return SummaryOutcome(null, "لغو شد.", SystemClock.elapsedRealtime() - started)
+        val elapsed = SystemClock.elapsedRealtime() - started
+        val budget = (timeoutMs - elapsed).coerceAtLeast(1_000L)
+        phase("نوشتن خلاصه با مدل محلی…")
+        val genStart = SystemClock.elapsedRealtime()
+        val raw = LlmNative.nativeGenerate(h, LlmPrompt.summaryPrompt(notes, dateLabel), "", SUMMARY_MAX_TOKENS, budget)
+        val millis = SystemClock.elapsedRealtime() - started
+        Log.i(TAG, "summary: ${SystemClock.elapsedRealtime() - genStart} ms, chars=${raw.length}")
+        if (cancelled()) return SummaryOutcome(null, "لغو شد.", millis)
+        val text = raw.trim()
+        if (text.isEmpty()) return SummaryOutcome(null, "مدل پاسخی نداد یا زمان تمام شد.", millis)
+        return SummaryOutcome(text, null, millis)
     }
 
     /** Stops a running request at the next token. Safe to call from the UI thread. */
@@ -172,7 +269,7 @@ object LlmHost {
 
         val elapsed = SystemClock.elapsedRealtime() - started
         val budget = (timeoutMs - elapsed).coerceAtLeast(1_000L)
-        phase("تحلیل با مدل محلی…")
+        phase("کمی صبر کن…")
         val prompt = LlmPrompt.build(request)
         val genStart = SystemClock.elapsedRealtime()
         val raw = LlmNative.nativeGenerate(h, prompt, LlmPrompt.GRAMMAR, MAX_TOKENS, budget)

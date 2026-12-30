@@ -120,6 +120,18 @@ class PlanJsonTest {
         assertNull(PlanJson.decode(json("show", list = "none"), now))
     }
 
+    @Test fun `week deadlines are computed from the device calendar`() {
+        // now is Thursday 2026-12-31 05:00: next week starts Saturday 2027-01-02; weekend is Friday 2027-01-01.
+        assertEquals(
+            Plan.Add(ListKind.TASK, listOf("قرار آبفا"), LocalDateTime.of(2027, 1, 2, 9, 0)),
+            PlanJson.decode(json("add", list = "task", items = listOf("قرار آبفا"), due = "next_week"), now),
+        )
+        assertEquals(
+            Plan.Add(ListKind.TASK, listOf("کوه"), LocalDateTime.of(2027, 1, 1, 20, 0)),
+            PlanJson.decode(json("add", list = "task", items = listOf("کوه"), due = "weekend"), now),
+        )
+    }
+
     @Test fun `contact and draft require real recipients and preserve the message text`() {
         assertEquals(
             Plan.Contact("سارا احمدی", "09123456789"),

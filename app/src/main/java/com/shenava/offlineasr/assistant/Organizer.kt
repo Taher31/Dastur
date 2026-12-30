@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
 
 data class Entry(
     val id: Long, val kind: ListKind, val label: String, val due: LocalDateTime?,
-    val sender: String?, val observed: Boolean
+    val sender: String?, val observed: Boolean, val created: Long = 0L
 )
 
 /** Persist local wall time for travel and reboot. Never persist draft bodies or notifications. */
@@ -30,18 +30,31 @@ class Organizer private constructor(private val context: Context) :
 
     fun entries(kind: ListKind? = null): List<Entry> {
         val filter = if (kind == null) "" else " WHERE kind=?"
+        val order = if (kind == ListKind.JOURNAL) " ORDER BY created DESC, id DESC" else " ORDER BY due IS NULL,due,id"
         return readableDatabase.rawQuery(
-            "SELECT id,kind,label,due,sender,observed FROM entries$filter ORDER BY due IS NULL,due,id",
+            "SELECT id,kind,label,due,sender,observed,created FROM entries$filter$order",
             kind?.let { arrayOf(it.name) }
         ).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) add(Entry(
                     cursor.getLong(0), ListKind.valueOf(cursor.getString(1)), cursor.getString(2),
                     cursor.getString(3)?.let { LocalDateTime.parse(it) }, cursor.getString(4),
-                    cursor.getInt(5) == 1
+                    cursor.getInt(5) == 1, cursor.getLong(6)
                 ))
             }
         }
+    }
+
+    /** Row counts per list for the home-screen stat pills. */
+    fun counts(): Map<ListKind, Int> {
+        val result = HashMap<ListKind, Int>()
+        readableDatabase.rawQuery("SELECT kind, COUNT(*) FROM entries GROUP BY kind", null).use { c ->
+            while (c.moveToNext()) {
+                val kind = runCatching { ListKind.valueOf(c.getString(0)) }.getOrNull() ?: continue
+                result[kind] = c.getInt(1)
+            }
+        }
+        return result
     }
 
     @Synchronized fun add(plan: Plan.Add, sender: String? = null): List<Long> {
@@ -49,7 +62,9 @@ class Organizer private constructor(private val context: Context) :
         val ids = mutableListOf<Long>()
         db.beginTransaction()
         try {
-            val existing = entries(plan.list).map { normalize(it.label) to it.due }.toMutableSet()
+            // Journal notes always append (the same sentence may be logged on another day).
+            val existing = if (plan.list == ListKind.JOURNAL) mutableSetOf()
+            else entries(plan.list).map { normalize(it.label) to it.due }.toMutableSet()
             for (label in plan.items) {
                 if (sender == null && !existing.add(normalize(label) to plan.due)) continue
                 ids += db.insertOrThrow("entries", null, ContentValues().apply {

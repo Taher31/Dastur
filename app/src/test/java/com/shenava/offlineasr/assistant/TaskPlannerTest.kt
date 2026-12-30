@@ -19,6 +19,27 @@ class TaskPlannerTest {
         assertEquals(task("به علی پیام بدم", null), parse("این هفته باید به علی پیام بدم"))
     }
 
+    @Test fun weekRelativeAppointmentsBecomeTaskDeadlines() {
+        // Thursday 2026-12-31: the week starts Saturday, so «هفته آینده» begins Saturday 2027-01-02
+        // and its Friday is 2027-01-08; «آخر هفته» is the coming Friday 2027-01-01.
+        val ask = parse("هفته آینده با آبفا قرار داریم") as Plan.Ask
+        assertEquals("برای چه ساعتی ثبت کنم؟", ask.question)
+        assertEquals(task("با آبفا قرار داریم", LocalDateTime.of(2027, 1, 2, 17, 0)), parse("${ask.prefix} ساعت ۵ عصر"))
+        assertEquals(task("با آبفا قرار داریم", LocalDateTime.of(2027, 1, 2, 10, 0)),
+            parse("هفته آینده با آبفا قرار داریم ساعت ده صبح"))
+        assertEquals(task("با دوستان قرار داریم", LocalDateTime.of(2027, 1, 1, 6, 0)),
+            parse("آخر هفته با دوستان قرار داریم ساعت ۶ صبح"))
+        assertEquals(task("با خانواده قرار داریم", LocalDateTime.of(2027, 1, 8, 17, 0)),
+            parse("آخر هفته آینده با خانواده قرار داریم ساعت ۵ عصر"))
+        // The reply may repeat «ساعت»: the prefix ends with it and the reply starts with it.
+        assertEquals(task("با آبفا قرار داریم", LocalDateTime.of(2027, 1, 2, 10, 0)),
+            parse("هفته آینده با آبفا قرار داریم ساعت ساعت ۱۰ صبح"))
+        // Two days later it is Saturday: «هفته آینده» now starts on 2027-01-09.
+        val sat = LocalDateTime.of(2027, 1, 2, 9, 0)
+        assertEquals(task("با آبفا قرار داریم", LocalDateTime.of(2027, 1, 9, 10, 0)),
+            TaskPlanner.parse("هفته آینده با آبفا قرار داریم ساعت ده صبح", sat))
+    }
+
     @Test fun clarificationAndOtherTools() {
         val ask = parse("فردا ساعت پنج با رضا جلسه دارم") as Plan.Ask
         assertEquals(task("با رضا جلسه", now.plusDays(1).withHour(17)), parse("${ask.prefix} عصر"))
