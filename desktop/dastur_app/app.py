@@ -1,4 +1,4 @@
-"""Application wiring for Dastur Desktop (tray, hotkeys, recorder, recognizer, popup)."""
+"""Application wiring for Dastur Desktop (floating bar, tray, hotkeys, recorder, recognizer)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ import sys
 import threading
 import time
 import tkinter as tk
-from pathlib import Path
 
 import numpy as np
 
@@ -68,8 +67,11 @@ class DasturApp:
         self.engine_service: EngineService | None = None
         self.tray = None
         self.generation = 0
+        self.generation_id = 0
         self.target_hwnd = 0
         self.recording_started = 0.0
+        self.record_mode: str | None = None
+        self.last_mode = "hold"
         self.engine_ready = False
         self.engine_error: str | None = None
         self._closing = False
@@ -84,10 +86,13 @@ class DasturApp:
                 set_hotkey=self._set_hotkey,
                 set_auto_paste=self._set_auto_paste,
                 set_auto_start=self._set_auto_start,
+                record_clicked=lambda: self.events.put(("record_clicked",)),
+                open_settings=lambda: self.events.put(("open_settings",)),
+                quit_app=lambda: self.events.put(("quit",)),
+                save_position=self._save_position,
             ),
             level_provider=lambda: self.recorder.level if self.ui.state == "recording" else 0.0,
         )
-        self.ui.set_tray_notifier(self._update_tray_menu)
 
     # ------------------------------------------------------------------ startup
     def run(self) -> None:
@@ -112,12 +117,13 @@ class DasturApp:
         if self.test_audio is None:
             threading.Thread(target=self._prime_recorder, name="dastur-mic-prime", daemon=True).start()
 
+        self.ui.show_loading()
         if self.args.settings:
             self.ui.show_settings()
-
-        show_welcome = not self.args.hidden and not self.test_audio and not self.args.settings
-        if show_welcome:
-            self.ui.show_welcome(loading=not self.engine_ready, error=None)
+        if getattr(self.args, "test_toggle", False):
+            self.root.after(1200, self._selftest_toggle_start)
+            self.root.after(2500, self._selftest_toggle_stop)
+            self.root.after(8500, self._selftest_finish)
 
         self.root.after(25, self._pump)
         self.root.after(120, self._watchdog)
@@ -126,6 +132,29 @@ class DasturApp:
             self.root.mainloop()
         finally:
             self._cleanup()
+
+    # ------------------------------------------------------------------ hidden self-test helpers
+    def _selftest_click_record(self) -> None:
+        rec = next((h for h in self.ui._hit if h[0] == "record"), None)
+        if rec is None:
+            log.warning("selftest: no record hit region in state=%s", self.ui.state)
+            return
+        x = int((rec[1] + rec[3]) / 2)
+        y = int((rec[2] + rec[4]) / 2)
+        self.ui.c.event_generate("<ButtonPress-1>", x=x, y=y)
+        self.ui.c.event_generate("<ButtonRelease-1>", x=x, y=y)
+
+    def _selftest_toggle_start(self) -> None:
+        log.info("selftest: toggle start (state=%s, hit=%s)", self.ui.state, [h[0] for h in self.ui._hit])
+        self._selftest_click_record()
+
+    def _selftest_toggle_stop(self) -> None:
+        log.info("selftest: toggle stop (state=%s, hit=%s)", self.ui.state, [h[0] for h in self.ui._hit])
+        self._selftest_click_record()
+
+    def _selftest_finish(self) -> None:
+        log.info("selftest: finish state=%s clipboard_chars=%d", self.ui.state, len(winapi.get_clipboard()))
+        self._quit()
 
     def _prime_recorder(self) -> None:
         started = time.perf_counter()
@@ -141,34 +170,40 @@ class DasturApp:
 
     def _run_preview(self) -> None:
         state = self.args.preview
-        if state in ("recording",):
-            self.ui.show_recording(fake_level=lambda t: 0.3 + 0.55 * abs(math.sin(t * 3.7))
-                                   * (0.55 + 0.45 * abs(math.sin(t * 1.3))))
+        if state in ("idle", "mic"):
+            self.ui.show_idle()
+        elif state == "loading":
+            self.ui.show_loading()
+        elif state == "recording":
+            self.ui.show_recording(
+                "toggle",
+                fake_level=lambda t: 0.28 + 0.55 * abs(math.sin(t * 3.7))
+                * (0.55 + 0.45 * abs(math.sin(t * 1.3))),
+            )
+            self.ui._rec_started = time.monotonic() - 7.0
         elif state == "processing":
             self.ui.show_processing()
-        elif state == "welcome":
-            self.ui.show_welcome(loading=False)
-            self.ui._hide_at = None
-        elif state == "welcome_loading":
-            self.ui.show_welcome(loading=True)
         elif state == "result":
             self.ui.show_result(
-                "سلام، فردا ساعت هفت صبح با آبفا قرار داریم. لطفاً یادم بنداز که مدارک رو هم ببرم.",
+                "سلام، این یک آزمایش تبدیل گفتار فارسی به متن است. متن در نوار ظاهر می‌شود و خودکار کپی می‌شود.",
                 pasted=False,
             )
-            self.ui._hide_at = None
+            self.ui._collapse_at = None
         elif state == "result_pasted":
-            self.ui.show_result("یادداشت کن امروز رفتم بانک و با علی جلسه داشتم.", pasted=True)
-            self.ui._hide_at = None
+            self.ui.show_result(
+                "جلسهٔ فردا ساعت ده صبح در ساختمان مرکزی برگزار می‌شود؛ لطفاً گزارش فروش را هم همراه داشته باشید.",
+                pasted=True,
+            )
+            self.ui._collapse_at = None
         elif state == "error":
             self.ui.show_error("صدایی نشنیدم", "نزدیک میکروفون و بلندتر حرف بزن")
-            self.ui._hide_at = None
+            self.ui._collapse_at = None
         elif state == "settings":
             self.ui._engine_status = "مدل آفلاین شنوا — آماده (۲٫۴ ثانیه)"
+            self.ui.show_idle()
             self.ui.show_settings()
-        elif state == "mic":
-            self.ui.show_welcome(loading=False)
-            self.ui._hide_at = None
+        else:
+            self.ui.show_idle()
         seconds = float(self.args.preview_seconds)
         self.root.after(int(seconds * 1000), self._quit)
         self.root.after(25, self._pump)
@@ -215,7 +250,12 @@ class DasturApp:
     def _tray_quit(self, _icon=None, _item=None) -> None:
         self.events.put(("quit",))
 
-    # ------------------------------------------------------------------ settings callbacks (called on Tk thread)
+    # ------------------------------------------------------------------ settings callbacks (Tk thread)
+    def _save_position(self, center_x: int, bottom: int) -> None:
+        self.settings.bar_center_x = int(center_x)
+        self.settings.bar_bottom = int(bottom)
+        self.settings.save()
+
     def _set_hotkey(self, value: str) -> None:
         if value not in HOTKEYS:
             return
@@ -264,14 +304,16 @@ class DasturApp:
         elif kind == "hot_up":
             self._on_hot_up()
         elif kind == "other_key":
-            if self.ui.state == "recording":
-                log.info("cancelled recording: another key (%s) was pressed", event[1])
-                self._cancel_recording(hide=True)
+            if self.ui.state == "recording" and self.record_mode == "hold":
+                log.info("cancelled hold recording: another key (%s) was pressed", event[1])
+                self._cancel_recording()
+        elif kind == "record_clicked":
+            self._toggle_record_from_button()
         elif kind == "esc":
             if self.ui.state == "recording":
-                self._cancel_recording(hide=True)
-            elif self.ui.state != "idle":
-                self.ui.popup_hide()
+                self._cancel_recording()
+            elif self.ui.state in ("result", "error"):
+                self.ui.show_idle()
         elif kind == "engine_ready":
             self.engine_ready = True
             self.engine_error = None
@@ -294,76 +336,97 @@ class DasturApp:
             self._quit()
 
     # ------------------------------------------------------------------ recording flow
+    def _toggle_record_from_button(self) -> None:
+        if self.preview or self._closing:
+            return
+        st = self.ui.state
+        if st == "recording":
+            log.info("record button: stop (mode=%s)", self.record_mode)
+            self._finish_recording()
+        elif st in ("idle", "loading", "result", "error"):
+            log.info("record button: start toggle recording")
+            self._start_recording("toggle")
+
     def _on_hot_down(self) -> None:
         if self._closing or self.ui.state == "recording":
             return
+        self._start_recording("hold")
+
+    def _on_hot_up(self) -> None:
+        if self.ui.state == "recording" and self.record_mode == "hold":
+            self._finish_recording()
+
+    def _start_recording(self, mode: str) -> None:
         self.generation += 1
         self.generation_id = self.generation
+        self.last_mode = mode
         self.target_hwnd = winapi.foreground_window()
         log.info(
-            "hotkey down: target hwnd=%s title=%r",
-            self.target_hwnd, winapi.window_title(self.target_hwnd),
+            "recording start (%s): target hwnd=%s title=%r",
+            mode, self.target_hwnd, winapi.window_title(self.target_hwnd),
         )
         if self.test_audio is not None:
+            self.record_mode = mode
             self.recording_started = time.monotonic()
             self.ui.show_recording(
-                fake_level=lambda t: 0.25 + 0.55 * abs(math.sin(t * 4.1)) *
-                (0.55 + 0.45 * abs(math.sin(t * 1.7)))
+                mode,
+                fake_level=lambda t: 0.25 + 0.55 * abs(math.sin(t * 4.1))
+                * (0.55 + 0.45 * abs(math.sin(t * 1.7))),
             )
-            log.info("test hotkey down (test audio)")
             return
         try:
             self.recorder.start(max_seconds=MAX_RECORD_SECONDS)
         except AudioError as exc:
             log.warning("microphone unavailable: %s", exc)
+            self.record_mode = None
             self.ui.show_error("میکروفون در دسترس نیست", str(exc))
             return
+        self.record_mode = mode
         self.recording_started = time.monotonic()
-        self.ui.show_recording()
-        log.info(
-            "recording started (target hwnd=%s '%s', mic=%s)",
-            self.target_hwnd, winapi.window_title(self.target_hwnd), self.recorder.device_label,
-        )
-
-    def _on_hot_up(self) -> None:
-        if self.ui.state != "recording":
-            return
-        self._finish_recording()
+        self.ui.show_recording(mode)
+        log.info("recording live (mode=%s, mic=%s)", mode, self.recorder.device_label)
 
     def _finish_recording(self) -> None:
-        generation = getattr(self, "generation_id", self.generation)
+        if self.ui.state != "recording":
+            return
+        generation = self.generation_id
         duration = time.monotonic() - self.recording_started
+        mode = self.record_mode
+        self.record_mode = None
         if self.test_audio is not None:
             samples = prepare_speech(self.test_audio)
         else:
             if duration < 0.25:
-                log.info("very short press (%.2fs) ignored", duration)
-                self.ui.popup_hide()
+                log.info("very short recording (%.2fs) ignored", duration)
+                self.ui.show_idle()
                 return
             raw = self.recorder.stop()
             samples = prepare_speech(raw)
         if samples is None or len(samples) < int(SAMPLE_RATE * 0.18):
-            log.info("no speech in %.2fs recording", duration)
+            log.info("no speech in %.2fs recording (mode=%s)", duration, mode)
             self.ui.show_error("صدایی نشنیدم", "نزدیک میکروفون و بلندتر حرف بزن")
             return
         self.ui.show_processing()
-        log.info("recording stopped (%.2fs -> %.2fs speech), transcribing", duration, len(samples) / SAMPLE_RATE)
+        log.info(
+            "recording stopped (mode=%s, %.2fs -> %.2fs speech), transcribing",
+            mode, duration, len(samples) / SAMPLE_RATE,
+        )
         if self.engine_service is None:
             message = self.engine_error or "فایل‌های مدل شنوا پیدا نشد."
             self.events.put(("result", generation, "", 0.0, message))
         else:
             self.engine_service.submit(generation, samples)
 
-    def _cancel_recording(self, hide: bool) -> None:
+    def _cancel_recording(self) -> None:
         if self.hotkeys is not None:
             self.hotkeys.reset()
         self.recorder.cancel()
         self.generation += 1
-        if hide:
-            self.ui.popup_hide()
+        self.record_mode = None
+        self.ui.show_idle()
 
     def _on_result(self, generation: int, text: str, seconds: float, error: str | None) -> None:
-        if generation != getattr(self, "generation_id", -1):
+        if generation != self.generation_id:
             log.info("discarding stale result for generation %s", generation)
             return
         if error:
@@ -371,7 +434,10 @@ class DasturApp:
             self.ui.show_error("مشکلی پیش آمد", error)
             return
         text = text.strip()
-        log.info("transcription finished in %.2fs: %d chars", seconds, len(text))
+        log.info(
+            "transcription finished in %.2fs: %d chars (mode=%s)",
+            seconds, len(text), self.last_mode,
+        )
         if not text:
             self.ui.show_error("متنی تشخیص داده نشد", "کمی واضح‌تر و نزدیک‌تر به میکروفون حرف بزن")
             return
@@ -423,6 +489,7 @@ class DasturApp:
             pass
         try:
             self.recorder.cancel()
+            self.recorder.close_stream()
         except Exception:
             pass
         try:
@@ -444,15 +511,16 @@ class DasturApp:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="dastur-desktop", description="دستور نسخه دسکتاپ — تبدیل گفتار فارسی به متن")
-    parser.add_argument("--hidden", action="store_true", help="شروع بدون پاپ‌آپ خوش‌آمد (برای اجرای خودکار)")
+    parser.add_argument("--hidden", action="store_true", help="شروع بدون پنجرهٔ تنظیمات (برای اجرای خودکار)")
     parser.add_argument("--settings", action="store_true", help="باز کردن پنجرهٔ تنظیمات در شروع")
     parser.add_argument("--version", action="store_true", help="نمایش نسخه")
     # hidden / test options
     parser.add_argument("--preview", choices=[
-        "welcome", "welcome_loading", "recording", "processing", "result", "result_pasted", "error", "settings", "mic",
+        "idle", "mic", "loading", "recording", "processing", "result", "result_pasted", "error", "settings",
     ], help=argparse.SUPPRESS)
     parser.add_argument("--preview-seconds", type=float, default=8.0, help=argparse.SUPPRESS)
     parser.add_argument("--test-audio", help=argparse.SUPPRESS)
+    parser.add_argument("--test-toggle", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--auto-paste", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--hotkey", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
@@ -469,7 +537,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.preview:
         if not winapi.acquire_single_instance("DasturDesktop_SingleInstance_v1"):
             winapi.message_box(
-                "دستور نسخه دسکتاپ از قبل اجرا شده است.\nکنار ساعت ویندوز (ناحیهٔ اعلان) دنبال آیکن طلایی بگرد.",
+                "دستور نسخه دسکتاپ از قبل اجرا شده است.\nنوار مشکی پایین صفحه را ببین یا کنار ساعت ویندوز دنبال آیکن آن بگرد.",
                 APP_NAME_FA,
                 0x40,
             )

@@ -2,7 +2,7 @@
 # Usage: .\desktop\build-windows.ps1 -Python <python.exe> [-Version 1.0.0] [-SkipInstall]
 param(
     [string]$Python = "python",
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.1.0",
     [switch]$SkipInstall
 )
 $ErrorActionPreference = 'Stop'

@@ -39,6 +39,46 @@ def find_model_dir() -> Path | None:
     return None
 
 
+FRAME = 320  # 20 ms at 16 kHz
+
+
+def split_at_silence(samples: np.ndarray, max_len: int, search_len: int) -> list[np.ndarray]:
+    """Splits audio into <= max_len pieces, cutting at the quietest 20 ms frame near each cut.
+
+    This mirrors the Android OfflineTranscriber so long walking-dictation sessions never cut a
+    word in half and each chunk stays inside the model's comfortable length.
+    """
+    if samples is None or len(samples) == 0:
+        return []
+    if len(samples) <= max_len:
+        return [samples.astype(np.float32, copy=False)]
+    out: list[np.ndarray] = []
+    start = 0
+    n = len(samples)
+    while n - start > max_len:
+        limit = start + max_len
+        lo = max(start + max_len // 2, limit - search_len)
+        # frame energies over [lo, limit)
+        first_frame = lo // FRAME
+        last_frame = limit // FRAME
+        best_pos = limit
+        best_energy = float("inf")
+        if last_frame > first_frame:
+            region = samples[first_frame * FRAME : last_frame * FRAME].astype(np.float64)
+            frames = region.reshape(-1, FRAME)
+            energies = np.einsum("ij,ij->i", frames, frames)
+            idx = int(np.argmin(energies))
+            best_energy = float(energies[idx])
+            best_pos = first_frame * FRAME + idx * FRAME + FRAME // 2
+        if best_pos <= start or best_pos >= limit:
+            best_pos = limit
+        _ = best_energy
+        out.append(samples[start:best_pos].astype(np.float32, copy=False))
+        start = best_pos
+    out.append(samples[start:].astype(np.float32, copy=False))
+    return out
+
+
 class SpeechEngine:
     """Lazily loaded full-context recognizer; only used from one worker thread."""
 
@@ -78,9 +118,31 @@ class SpeechEngine:
         stream.accept_waveform(16000, np.asarray(samples, dtype=np.float32))
         self._recognizer.decode_stream(stream)
         text = str(stream.result.text).strip()
-        # Whisper-style punctuation: collapse accidental double spaces.
+        # Collapse accidental double spaces.
         text = " ".join(text.split())
         return text, time.perf_counter() - started
+
+    def transcribe_long(self, samples: np.ndarray, max_chunk_seconds: int = 25) -> tuple[str, float]:
+        """Transcribes arbitrarily long speech by cutting only at quiet gaps between chunks."""
+        if self._recognizer is None:
+            self.load()
+        started = time.perf_counter()
+        chunks = split_at_silence(
+            np.asarray(samples, dtype=np.float32),
+            max_len=max_chunk_seconds * 16000,
+            search_len=3 * 16000,
+        )
+        parts: list[str] = []
+        for chunk in chunks:
+            if len(chunk) < 320:
+                continue
+            text, _ = self.transcribe(chunk)
+            if text:
+                parts.append(text)
+        total = time.perf_counter() - started
+        if len(chunks) > 1:
+            log.info("long transcription: %d chunks, %.1fs audio in %.2fs", len(chunks), len(samples) / 16000, total)
+        return " ".join(parts).strip(), total
 
 
 class EngineService:
@@ -136,7 +198,7 @@ class EngineService:
                     continue
             try:
                 started = time.perf_counter()
-                text, _decode = self.engine.transcribe(samples)
+                text, _decode = self.engine.transcribe_long(samples)
                 self.events.put(("result", generation, text, time.perf_counter() - started, None))
             except Exception as exc:  # noqa: BLE001
                 log.exception("transcription failed")

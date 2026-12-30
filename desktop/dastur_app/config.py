@@ -20,7 +20,8 @@ HOTKEYS: dict[str, tuple[str, tuple[str, ...]]] = {
 
 MODIFIER_NAMES = frozenset({"alt", "right alt", "ctrl", "right ctrl", "shift", "left shift", "right shift", "win"})
 
-MAX_RECORD_SECONDS = 60
+# Walking dictation: click the record button, talk for a few minutes, click again.
+MAX_RECORD_SECONDS = 300
 
 
 def app_data_dir() -> Path:
@@ -38,6 +39,10 @@ class Settings:
     hotkey: str = "right_alt"
     auto_paste: bool = False
     auto_start: bool = False
+    # Floating bar position (physical pixels): horizontal center and bottom edge.
+    # None means the default (bottom center of the work area).
+    bar_center_x: int | None = None
+    bar_bottom: int | None = None
 
     # -- derived helpers -------------------------------------------------
     @property
@@ -63,10 +68,19 @@ class Settings:
         hotkey = data.get("hotkey", "right_alt")
         if hotkey not in HOTKEYS:
             hotkey = "right_alt"
+
+        def opt_int(value) -> int | None:
+            try:
+                return int(value) if value is not None else None
+            except (TypeError, ValueError):
+                return None
+
         return cls(
             hotkey=hotkey,
             auto_paste=bool(data.get("auto_paste", False)),
             auto_start=bool(data.get("auto_start", False)),
+            bar_center_x=opt_int(data.get("bar_center_x")),
+            bar_bottom=opt_int(data.get("bar_bottom")),
         )
 
     def save(self) -> None:
@@ -79,6 +93,8 @@ class Settings:
                         "hotkey": self.hotkey,
                         "auto_paste": self.auto_paste,
                         "auto_start": self.auto_start,
+                        "bar_center_x": self.bar_center_x,
+                        "bar_bottom": self.bar_bottom,
                     },
                     ensure_ascii=False,
                     indent=2,

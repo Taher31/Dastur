@@ -1,4 +1,4 @@
-"""Tkinter UI for Dastur Desktop: a non-activating navy/gold dictation overlay."""
+"""Modern floating black bar UI for Dastur Desktop (Windows, Tkinter + Pillow)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import math
 import sys
 import time
 import tkinter as tk
-import tkinter.font as tkfont
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,29 +18,33 @@ from .config import HOTKEYS, Settings
 
 log = logging.getLogger("dastur.ui")
 
-# Brand palette (same as the Android app)
-NAVY = "#062B58"
-NAVY_TOP = "#0B3A6F"
-NAVY_BOTTOM = "#041F3E"
-CARD = "#0B3565"
-CARD_BORDER = "#1F4E88"
+# ------------------------------------------------------------------ palette
+KEY = "#000000"        # colour-key for the rounded transparent window (never painted as ink)
+INK = "#0B0B0D"
 GOLD = "#DCA033"
-GOLD_LIGHT = "#F3D9A4"
-GOLD_DARK = "#B98326"
-WHITE = "#FFFFFF"
-MUTED = "#A8BFDF"
-PILL = "#123C6D"
+TEXT = "#F2F2F4"
+MUTED = "#9A9AA3"
+DIM = "#6E6E78"
+RED = "#FF453A"
+WHITE_BTN = "#F2F2F5"
+CHIP_BG = "#1D1D23"
+CHIP_BORDER = "#34343C"
+
+# settings window palette
+SBG = "#0A0A0C"
+SCARD = "#131317"
+SBORDER = "#2A2A31"
+
 FONT = "Segoe UI"
 
-# Popup geometry in logical pixels at 96 DPI
-POPUP_W = 640
-POPUP_BASE_H = 184
-PAD = 22
-MIC_R = 34
-MIC_CY = 104
-TOP = 68
-HEADER_TITLE_Y = 16
-HEADER_TAG_Y = 38
+# bar geometry in logical pixels (96 DPI)
+BAR_W = 380
+BAR_H = 52
+REC_D = 36
+RESULT_W = 520
+ERROR_W = 460
+RADIUS_PILL = BAR_H // 2
+RESULT_MAX_CHARS = 340
 
 
 def resource_path(relative: str) -> Path:
@@ -62,12 +65,11 @@ def load_tray_image(size: int = 64):
                 return Image.open(path).convert("RGBA").resize((size, size), Image.LANCZOS)
         except Exception:
             continue
-    # Fallback: simple navy/gold dot (never fails)
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     from PIL import ImageDraw
 
     d = ImageDraw.Draw(img)
-    d.ellipse((2, 2, size - 2, size - 2), fill=NAVY)
+    d.ellipse((2, 2, size - 2, size - 2), fill="#062B58")
     d.ellipse((size * 0.30, size * 0.30, size * 0.70, size * 0.70), fill=GOLD)
     return img
 
@@ -76,27 +78,15 @@ def fa_digits(text: str) -> str:
     return text.translate(str.maketrans("0123456789.", "۰۱۲۳۴۵۶۷۸۹٫"))
 
 
-def _hex_to_rgb(color: str) -> tuple[int, int, int]:
-    color = color.lstrip("#")
-    return int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16)
-
-
-def blend(c1: str, c2: str, t: float) -> str:
-    t = max(0.0, min(1.0, t))
-    r1, g1, b1 = _hex_to_rgb(c1)
-    r2, g2, b2 = _hex_to_rgb(c2)
-    return "#%02x%02x%02x" % (
-        int(round(r1 + (r2 - r1) * t)),
-        int(round(g1 + (g2 - g1) * t)),
-        int(round(b1 + (b2 - b1) * t)),
-    )
-
-
 @dataclass
 class UIHooks:
     set_hotkey: Callable[[str], None]
     set_auto_paste: Callable[[bool], None]
     set_auto_start: Callable[[bool], None]
+    record_clicked: Callable[[], None]
+    open_settings: Callable[[], None]
+    quit_app: Callable[[], None]
+    save_position: Callable[[int, int], None]
 
 
 class DasturUI:
@@ -113,136 +103,406 @@ class DasturUI:
         self.level_provider = level_provider or (lambda: 0.0)
         self.dpi = winapi.system_dpi()
         self.s = max(1.0, self.dpi / 96.0)
-        self.W = self._px(POPUP_W)
-        self.base_h = self._px(POPUP_BASE_H)
-        self._state = "idle"
-        self._hide_at: float | None = None
+        self.state = "hidden"
+        self.W = 0
+        self.H = 0
+        self._hwnd = 0
+        self._x = 0
+        self._y = 0
+        self._center_x: int | None = settings.bar_center_x
+        self._bottom: int | None = settings.bar_bottom
+        self._eff_bottom = 0
+        self._hit: list[tuple[str, float, float, float, float]] = []
+        self._dragging = False
+        self._drag_moved = False
+        self._drag_dx = 0
+        self._drag_dy = 0
+        self._collapse_at: float | None = None
+        self._collapse_remaining = 0.0
         self._hover = False
-        self._fake_level: Callable[[float], float] | None = None
-        self._wave_vals: deque[float] = deque([0.0] * 26, maxlen=26)
         self._result_text = ""
         self._result_pasted = False
-        self._sub_text = ""
-        self._title_text = ""
-        self._error_title = ""
-        self._error_text = ""
+        self._result_sub_item: int | None = None
+        self._rec_started = 0.0
+        self._record_mode = "hold"
+        self._fake_level: Callable[[float], float] | None = None
+        self._wave_vals: deque[float] = deque([0.0] * 22, maxlen=22)
+        self._timer_item: int | None = None
+        self._rec_dot_item: int | None = None
+        self._wave_bounds = (0.0, 0.0)
+        self._spinner_center = (0.0, 0.0)
+        self._bg_cache: dict[tuple[int, int, int], object] = {}
+        self._menu: tk.Menu | None = None
         self._settings_win: tk.Toplevel | None = None
         self._settings_vars: dict[str, tk.Variable] = {}
         self._engine_status_label: tk.Label | None = None
-        self._tray_notify: Callable[[], None] | None = None
-        self._hwnd = 0
-        self._create_popup()
+        self._engine_status = "مدل آفلاین شنوا — در حال آماده‌سازی…"
+        self._settings_icon = None
+        self._create_panel()
         self._tick()
 
-    # ------------------------------------------------------------------ scale helpers
-    def _px(self, value: float) -> int:
+    # ------------------------------------------------------------------ helpers
+    def S(self, value: float) -> int:
         return int(round(value * self.s))
 
     def _font(self, px: float, weight: str = "normal") -> tuple:
-        return (FONT, -max(8, self._px(px)), weight)
+        return (FONT, -max(8, self.S(px)), weight)
 
-    # ------------------------------------------------------------------ popup window
-    def _create_popup(self) -> None:
+    def _work_area(self) -> tuple[int, int, int, int]:
+        return winapi.work_area()
+
+    # ------------------------------------------------------------------ panel window
+    def _create_panel(self) -> None:
         win = tk.Toplevel(self.root)
         win.withdraw()
         win.overrideredirect(True)
-        win.configure(bg=NAVY)
+        win.title(APP_NAME_FA)
+        win.configure(bg=KEY)
+        try:
+            win.attributes("-transparentcolor", KEY)
+        except Exception:
+            log.exception("transparent colour unavailable")
         try:
             win.attributes("-topmost", True)
         except Exception:
             pass
         self.win = win
-        self.c = tk.Canvas(win, width=self.W, height=self.base_h, bg=NAVY, highlightthickness=0, bd=0)
+        self.c = tk.Canvas(win, bg=KEY, highlightthickness=0, bd=0)
         self.c.pack(fill="both", expand=True)
-        self.c.bind("<Button-1>", self._on_popup_click)
+        self.c.bind("<ButtonPress-1>", self._on_press)
+        self.c.bind("<B1-Motion>", self._on_motion)
+        self.c.bind("<ButtonRelease-1>", self._on_release)
+        self.c.bind("<Button-3>", self._on_context_menu)
         self.c.bind("<Enter>", self._on_enter)
         self.c.bind("<Leave>", self._on_leave)
         self.win.update_idletasks()
         self._hwnd = winapi.top_level_hwnd(self.win)
         if self._hwnd:
             winapi.prepare_overlay(self._hwnd)
-        log.info("popup hwnd=%s scale=%.2f dpi=%d", self._hwnd, self.s, self.dpi)
+        log.info("bar hwnd=%s scale=%.2f dpi=%d", self._hwnd, self.s, self.dpi)
 
-    def _work_bottom(self) -> tuple[int, int, int, int]:
-        return winapi.work_area()
+    def _bg_photo(self, w: int, h: int, radius: int):
+        from PIL import Image, ImageDraw, ImageTk
 
-    def _present(self, height: int) -> None:
-        left, top, right, bottom = self._work_bottom()
-        margin = self._px(26)
-        x = left + max(0, (right - left - self.W) // 2)
-        y = bottom - margin - height
-        self.H = height
-        self.c.configure(width=self.W, height=height)
-        self.win.geometry(f"{self.W}x{height}+{x}+{y}")
+        w, h, radius = int(w), int(h), int(radius)
+        key = (w, h, radius)
+        cached = self._bg_cache.get(key)
+        if cached is not None:
+            return cached
+        ss = 3
+        W, H, R = w * ss, h * ss, max(1, radius * ss)
+        mask = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, W - 1, H - 1), radius=R, fill=255)
+        # vertical gradient #1B1B20 -> #09090B
+        top = (27, 27, 32)
+        bot = (9, 9, 11)
+        col = Image.new("RGB", (1, H))
+        col.putdata([
+            (
+                int(top[0] + (bot[0] - top[0]) * y / max(1, H - 1)),
+                int(top[1] + (bot[1] - top[1]) * y / max(1, H - 1)),
+                int(top[2] + (bot[2] - top[2]) * y / max(1, H - 1)),
+            )
+            for y in range(H)
+        ])
+        grad = col.resize((W, H), Image.BILINEAR).convert("RGBA")
+        img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        img.paste(grad, (0, 0), mask)
+        ImageDraw.Draw(img).rounded_rectangle(
+            (ss, ss, W - 1 - ss, H - 1 - ss), radius=max(1, R - ss), outline=(57, 57, 65, 255), width=ss
+        )
+        out = img.resize((w, h), Image.LANCZOS)
+        flat = Image.new("RGB", (w, h), (0, 0, 0))
+        flat.paste(out, (0, 0), out)
+        photo = ImageTk.PhotoImage(flat)
+        self._bg_cache[key] = photo
+        return photo
+
+    def _present(self, w: int, h: int, radius: int) -> None:
+        self.W, self.H = int(w), int(h)
+        left, top, right, bottom = self._work_area()
+        margin = self.S(4)
+        cx = self._center_x if self._center_x is not None else left + (right - left) // 2
+        x = int(cx - self.W / 2)
+        x = max(left + margin, min(x, right - self.W - margin))
+        bot = self._bottom if self._bottom is not None else bottom - self.S(22)
+        bot = max(top + self.H + margin, min(bot, bottom - margin))
+        y = int(bot - self.H)
+        if y < top + margin:
+            y = top + margin
+            bot = y + self.H
+        self._x, self._y = x, y
+        self._eff_bottom = int(bot)
+        self.c.configure(width=self.W, height=self.H)
+        self.win.geometry(f"{self.W}x{self.H}+{x}+{y}")
         self.win.update_idletasks()
         if not self._hwnd:
             self._hwnd = winapi.top_level_hwnd(self.win)
             if self._hwnd:
                 winapi.prepare_overlay(self._hwnd)
-        # The window is kept withdrawn from Tk's point of view and mapped by Win32 with
-        # SW_SHOWNOACTIVATE, so the foreground app keeps keyboard focus.
-        winapi.show_overlay(self._hwnd, x, y, self.W, height)
+        winapi.show_overlay(self._hwnd, x, y, self.W, self.H)
 
-    def popup_hide(self) -> None:
-        self._state = "idle"
-        self._hide_at = None
+    def _begin_render(self, w: int, h: int, radius: int) -> None:
+        self.c.delete("all")
+        self._hit = []
+        photo = self._bg_photo(w, h, radius)
+        self.c.create_image(0, 0, image=photo, anchor="nw", tags="bg")
+
+    def _reg_hit(self, name: str, x1: float, y1: float, x2: float, y2: float) -> None:
+        self._hit.append((name, min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)))
+
+    def _measure_wrapped(self, text: str, font: tuple, width: int) -> int:
+        if not text:
+            return 0
+        item = self.c.create_text(-5000, -5000, text=text, font=font, width=width, anchor="ne", justify="right")
+        self.c.update_idletasks()
+        bbox = self.c.bbox(item)
+        self.c.delete(item)
+        return int(bbox[3] - bbox[1]) if bbox else 0
+
+    def _measure_text(self, text: str, font: tuple) -> int:
+        item = self.c.create_text(-5000, -5000, text=text, font=font, anchor="w")
+        self.c.update_idletasks()
+        bbox = self.c.bbox(item)
+        self.c.delete(item)
+        return int(bbox[2] - bbox[0]) if bbox else 0
+
+    # ------------------------------------------------------------------ glyph drawing
+    def _draw_mic_button(self, cx: float, cy: float, circle_r: float, style: str, glyph_scale: float = 1.0) -> None:
+        c = self.c
+        s = self.s
+        r = circle_r
+        if style == "mic":
+            c.create_oval(cx - r, cy - r, cx + r, cy + r, fill=WHITE_BTN, outline="")
+            self._draw_mic_glyph(cx, cy, INK, glyph_scale)
+        elif style == "stop":
+            c.create_oval(cx - r, cy - r, cx + r, cy + r, fill=RED, outline="")
+            half = 5.2 * s * glyph_scale
+            c.create_rectangle(cx - half, cy - half, cx + half, cy + half, fill="#FFFFFF", outline="")
+        elif style == "spinner":
+            c.create_oval(cx - r, cy - r, cx + r, cy + r, fill="#1B1B20", outline="#33333B", width=max(1, self.S(1)))
+            self._spinner_center = (cx, cy)
+        self._reg_hit("record", cx - r - self.S(5), cy - r - self.S(5), cx + r + self.S(5), cy + r + self.S(5))
+
+    def _draw_mic_glyph(self, cx: float, cy: float, color: str, scale: float = 1.0) -> None:
+        c = self.c
+        s = self.s * scale
+        half = 3.5 * s
+        top = cy - 9.2 * s
+        bot = cy + 2.4 * s
+        c.create_oval(cx - half, top, cx + half, top + 2 * half, fill=color, outline="")
+        c.create_oval(cx - half, bot - 2 * half, cx + half, bot, fill=color, outline="")
+        c.create_rectangle(cx - half, top + half, cx + half, bot - half, fill=color, outline="")
+        arm = 7.8 * s
+        c.create_arc(cx - arm, cy - 5.2 * s, cx + arm, cy + 8.6 * s, start=180, extent=180, style="arc",
+                     outline=color, width=max(1.4, 1.7 * s))
+        c.create_line(cx, cy + 8.3 * s, cx, cy + 11.6 * s, fill=color, width=max(1.4, 1.7 * s), capstyle="round")
+        c.create_line(cx - 3.6 * s, cy + 11.6 * s, cx + 3.6 * s, cy + 11.6 * s, fill=color,
+                      width=max(1.4, 1.7 * s), capstyle="round")
+
+    def _draw_brand(self, cy: float) -> None:
+        c = self.c
+        s = self.s
+        for x in (14.0, 19.0):
+            for y in (cy - 5.5 * s, cy, cy + 5.5 * s):
+                r = 1.35 * s
+                c.create_oval(x * s - r, y - r, x * s + r, y + r, fill="#4C4C55", outline="")
+        dot_x = 35.0 * s
+        dr = 2.5 * s
+        c.create_oval(dot_x - dr, cy - dr, dot_x + dr, cy + dr, fill=GOLD, outline="")
+        c.create_text(42.0 * s, cy, text="دستور", anchor="w", fill="#B4B4BD", font=self._font(12.5, "bold"))
+
+    # ------------------------------------------------------------------ states
+    def show_loading(self) -> None:
+        self.state = "loading"
+        self._collapse_at = None
         self._fake_level = None
-        winapi.hide_overlay(self._hwnd)
+        w, h = self.S(BAR_W), self.S(BAR_H)
+        self._begin_render(w, h, self.S(RADIUS_PILL))
+        cy = h / 2
+        self._draw_brand(cy)
+        self._draw_mic_button(w - self.S(26), cy, self.S(REC_D / 2), "mic")
+        self.c.create_text(
+            w - self.S(56), cy, text="آماده‌سازی مدل…", anchor="e", fill=MUTED, font=self._font(12.5)
+        )
+        self._present(w, h, self.S(RADIUS_PILL))
 
-    @property
-    def state(self) -> str:
-        return self._state
+    def show_idle(self) -> None:
+        self.state = "idle"
+        self._collapse_at = None
+        self._fake_level = None
+        self._result_text = ""
+        self._result_sub_item = None
+        w, h = self.S(BAR_W), self.S(BAR_H)
+        self._begin_render(w, h, self.S(RADIUS_PILL))
+        cy = h / 2
+        self._draw_brand(cy)
+        self._draw_mic_button(w - self.S(26), cy, self.S(REC_D / 2), "mic")
+        self.c.create_text(
+            w - self.S(56), cy, text="آماده برای صحبت", anchor="e", fill="#DADAE0", font=self._font(13)
+        )
+        self._present(w, h, self.S(RADIUS_PILL))
 
-    def set_tray_notifier(self, callback: Callable[[], None]) -> None:
-        self._tray_notify = callback
-
-    # ------------------------------------------------------------------ public states
-    def show_welcome(self, loading: bool, error: str | None = None) -> None:
-        if error:
-            self.show_error("مشکلی پیش آمد", error)
-            return
-        self._enter("welcome_loading" if loading else "welcome")
-        self._hide_at = None if loading else time.monotonic() + 5.0
-
-    def on_engine_ready(self, load_seconds: float) -> None:
-        self.set_engine_status(f"مدل آفلاین شنوا — آماده ({fa_digits(f'{load_seconds:.1f}')} ثانیه)")
-        if self._state == "welcome_loading":
-            self._enter("welcome")
-            self._hide_at = time.monotonic() + 4.0
-
-    def on_engine_error(self, message: str) -> None:
-        self.set_engine_status(f"مدل بارگذاری نشد: {message}")
-        if self._state == "welcome_loading":
-            self.show_error("مدل بارگذاری نشد", message)
-
-    def show_recording(self, fake_level: Callable[[float], float] | None = None) -> None:
-        self._enter("recording")
+    def show_recording(self, mode: str = "hold", fake_level: Callable[[float], float] | None = None) -> None:
+        self.state = "recording"
+        self._record_mode = mode
         self._fake_level = fake_level
-        self._hide_at = None
-        self._wave_vals = deque([0.0] * 26, maxlen=26)
+        self._rec_started = time.monotonic()
+        self._collapse_at = None
+        self._wave_vals = deque([0.0] * 22, maxlen=22)
+        w, h = self.S(BAR_W), self.S(BAR_H)
+        self._begin_render(w, h, self.S(RADIUS_PILL))
+        cy = h / 2
+        self._draw_mic_button(w - self.S(26), cy, self.S(REC_D / 2), "stop")
+        right_edge = w - self.S(56)
+        self._timer_item = self.c.create_text(
+            right_edge, cy, text="00:00", anchor="e", fill=TEXT, font=self._font(13, "bold")
+        )
+        dot_x = right_edge - self.S(46)
+        dr = self.S(3)
+        self._rec_dot_item = self.c.create_oval(dot_x - dr, cy - dr, dot_x + dr, cy + dr, fill=RED, outline="")
+        self._wave_bounds = (float(self.S(18)), float(dot_x - self.S(12)))
+        self._present(w, h, self.S(RADIUS_PILL))
+        self._draw_wave(time.monotonic())
 
     def show_processing(self) -> None:
-        self._enter("processing")
-        self._hide_at = None
+        self.state = "processing"
+        self._collapse_at = None
+        self._fake_level = None
+        w, h = self.S(BAR_W), self.S(BAR_H)
+        self._begin_render(w, h, self.S(RADIUS_PILL))
+        cy = h / 2
+        self._draw_brand(cy)
+        self._draw_mic_button(w - self.S(26), cy, self.S(REC_D / 2), "spinner")
+        self._hit = []
+        self.c.create_text(
+            w - self.S(56), cy, text="یک لحظه…", anchor="e", fill=TEXT, font=self._font(13)
+        )
+        self._present(w, h, self.S(RADIUS_PILL))
+        self._draw_spinner_at(time.monotonic())
+
+    def _result_display(self, text: str) -> str:
+        clean = " ".join(text.split())
+        if len(clean) <= RESULT_MAX_CHARS:
+            return clean
+        cut = clean[:RESULT_MAX_CHARS]
+        if " " in cut:
+            cut = cut.rsplit(" ", 1)[0]
+        return cut.rstrip("،,.;؛ ") + " …"
 
     def show_result(self, text: str, pasted: bool) -> None:
         self._result_text = text
         self._result_pasted = pasted
-        self._state = "result"
-        self._hide_at = time.monotonic() + 9.0
-        self._render_result_or_error()
+        self.state = "result"
+        self._fake_level = None
+        self._collapse_remaining = 12.0
+        self._collapse_at = None if self._hover else time.monotonic() + self._collapse_remaining
+
+        w = self.S(RESULT_W)
+        pad = self.S(16)
+        text_width = w - 2 * pad
+        display = self._result_display(text)
+        body_font = self._font(14.5)
+        body_h = self._measure_wrapped(display, body_font, text_width)
+        text_y = self.S(15)
+        sub_y = text_y + body_h + self.S(8)
+        sub_font = self._font(11)
+        sub = "در برنامهٔ فعال نوشته شد" if pasted else "کپی شد؛ هر جا خواستی بچسبان"
+        sub_h = self._measure_wrapped(sub, sub_font, text_width)
+        row_y = sub_y + sub_h + self.S(12)
+        row_h = self.S(32)
+        h = row_y + row_h + self.S(14)
+        radius = min(self.S(24), h // 2)
+        self._begin_render(w, h, radius)
+        c = self.c
+        c.create_text(
+            w - pad, text_y, text=display, anchor="ne", width=text_width, justify="right",
+            font=body_font, fill=TEXT,
+        )
+        self._result_sub_item = c.create_text(
+            w - pad, sub_y, text=sub, anchor="ne", width=text_width, justify="right",
+            font=sub_font, fill=MUTED,
+        )
+        # bottom row: record again on the right, copy/close on the left
+        row_cy = row_y + row_h / 2
+        rec_r = self.S(15)
+        rec_cx = w - pad - rec_r
+        self._draw_mic_button(rec_cx, row_cy, rec_r, "mic", glyph_scale=0.82)
+        label = "ضبط دوباره"
+        label_font = self._font(12.5)
+        label_right = rec_cx - rec_r - self.S(8)
+        c.create_text(label_right, row_cy, text=label, anchor="e", fill="#E2E2E7", font=label_font)
+        label_w = self._measure_text(label, label_font)
+        self._reg_hit(
+            "record", label_right - label_w - self.S(6), row_cy - row_h / 2 - self.S(2),
+            rec_cx + rec_r + self.S(5), row_cy + row_h / 2 + self.S(2),
+        )
+
+        btn_w = self.S(58)
+        btn_h = self.S(28)
+        gap = self.S(8)
+        x = pad
+        for name, caption in (("copy", "کپی"), ("close", "بستن")):
+            x2 = x + btn_w
+            self._draw_chip(x, row_cy - btn_h / 2, x2, row_cy + btn_h / 2, caption)
+            self._reg_hit(name, x - self.S(2), row_cy - btn_h / 2 - self.S(3), x2 + self.S(2), row_cy + btn_h / 2 + self.S(3))
+            x = x2 + gap
+        self._present(w, h, radius)
+
+    def _draw_chip(self, x1: float, y1: float, x2: float, y2: float, text: str) -> None:
+        c = self.c
+        h = y2 - y1
+        r = h / 2
+        c.create_oval(x1, y1, x1 + h, y2, fill=CHIP_BG, outline="")
+        c.create_oval(x2 - h, y1, x2, y2, fill=CHIP_BG, outline="")
+        c.create_rectangle(x1 + r, y1, x2 - r, y2, fill=CHIP_BG, outline="")
+        # subtle top highlight line
+        c.create_line(x1 + r, y1 + 1, x2 - r, y1 + 1, fill=CHIP_BORDER)
+        c.create_text((x1 + x2) / 2, (y1 + y2) / 2, text=text, fill="#D8D8DE", font=self._font(11.5))
 
     def show_error(self, title: str, message: str = "") -> None:
-        self._error_title = title
-        self._error_text = message
-        self._state = "error"
-        self._hide_at = time.monotonic() + 4.5
-        self._render_result_or_error()
+        self.state = "error"
+        self._fake_level = None
+        self._collapse_remaining = 5.0
+        self._collapse_at = None if self._hover else time.monotonic() + self._collapse_remaining
+        w = self.S(ERROR_W)
+        pad = self.S(16)
+        btn_area = self.S(64)
+        text_right = w - btn_area
+        text_width = text_right - pad
+        title_font = self._font(13.5, "bold")
+        sub_font = self._font(11.5)
+        title_y = self.S(11)
+        title_h = self._measure_wrapped(title, title_font, text_width)
+        sub_y = title_y + title_h + self.S(3)
+        sub_h = self._measure_wrapped(message, sub_font, text_width) if message else 0
+        h = max(self.S(BAR_H), title_y + title_h + (self.S(3) + sub_h if message else 0) + self.S(12))
+        radius = min(self.S(22), h // 2)
+        self._begin_render(w, h, radius)
+        c = self.c
+        c.create_text(
+            text_right, title_y, text=title, anchor="ne", width=text_width, justify="right",
+            font=title_font, fill=TEXT,
+        )
+        if message:
+            c.create_text(
+                text_right, sub_y, text=message, anchor="ne", width=text_width, justify="right",
+                font=sub_font, fill=MUTED,
+            )
+        cy = h / 2
+        self._draw_mic_button(w - self.S(8) - self.S(18), cy, self.S(REC_D / 2), "mic")
+        self._present(w, h, radius)
 
-    def show_simple(self, state: str, hide_after: float | None = None) -> None:
-        """Preview helper for --preview."""
-        self._enter(state)
-        self._hide_at = None if hide_after is None else time.monotonic() + hide_after
+    # ------------------------------------------------------------------ engine callbacks
+    def on_engine_ready(self, load_seconds: float) -> None:
+        self.set_engine_status(f"مدل آفلاین شنوا — آماده ({fa_digits(f'{load_seconds:.1f}')} ثانیه)")
+        if self.state == "loading":
+            self.show_idle()
+
+    def on_engine_error(self, message: str) -> None:
+        self.set_engine_status(f"مدل بارگذاری نشد: {message}")
+        if self.state == "loading":
+            self.show_error("مدل بارگذاری نشد", message)
 
     def set_engine_status(self, text: str) -> None:
         self._engine_status = text
@@ -252,245 +512,12 @@ class DasturUI:
         except Exception:
             pass
 
-    _engine_status = "مدل آفلاین شنوا — در حال آماده‌سازی…"
-
-    # ------------------------------------------------------------------ state entry
-    def _enter(self, state: str) -> None:
-        self._state = state
-        self._render()
-        self._present(self.base_h)
-
-    def _text_layout(self) -> tuple[int, int, int, int]:
-        """Returns (text_right, text_left, text_width, mic_cx) in pixels."""
-        pad = self._px(PAD)
-        mic_cx = self.W - pad - self._px(58)
-        mic_r = self._px(MIC_R)
-        text_right = mic_cx - mic_r - self._px(20)
-        text_left = pad
-        return text_right, text_left, max(60, text_right - text_left), mic_cx
-
-    def _measure_wrapped(self, text: str, font: tuple, width: int) -> int:
-        item = self.c.create_text(-4000, -4000, text=text, font=font, width=width, anchor="ne", justify="right")
-        self.c.update_idletasks()
-        bbox = self.c.bbox(item)
-        self.c.delete(item)
-        if not bbox:
-            return 0
-        return int(bbox[3] - bbox[1])
-
-    def _render_result_or_error(self) -> None:
-        text_right, text_left, width, _ = self._text_layout()
-        if self._state == "result":
-            font = self._font(16, "bold")
-            main_h = self._measure_wrapped(self._result_text, font, width)
-            sub = "در برنامهٔ فعال نوشته شد" if self._result_pasted else "کپی شد؛ هر جا خواستی بچسبان"
-            sub_font = self._font(10.5)
-            sub_h = self._measure_wrapped(sub, sub_font, width)
-            main_y = self._px(TOP - 2)
-            sub_y = main_y + main_h + self._px(8)
-            needed = sub_y + sub_h + self._px(22)
-        else:
-            font = self._font(16.5, "bold")
-            sub_font = self._font(10.5)
-            main_h = self._measure_wrapped(self._error_title, font, width)
-            sub_h = self._measure_wrapped(self._error_text, sub_font, width) if self._error_text else 0
-            main_y = self._px(TOP)
-            sub_y = main_y + main_h + self._px(7)
-            needed = sub_y + sub_h + self._px(22)
-        height = max(self.base_h, needed)
-        self._render()
-        self._present(height)
-
-    # ------------------------------------------------------------------ drawing
-    def _draw_background(self, height: int) -> None:
-        c = self.c
-        bands = 48
-        step = max(1, height // bands)
-        y = 0
-        for i in range(bands):
-            color = blend(NAVY_TOP, NAVY_BOTTOM, i / max(1, bands - 1))
-            y2 = height if i == bands - 1 else min(height, y + step)
-            c.create_rectangle(0, y, self.W, y2 + 1, fill=color, outline="", tags="bg")
-            y = y2
-        # faint decorative circles on the right, behind the mic
-        _, _, _, mic_cx = self._text_layout()
-        cy = self._px(MIC_CY)
-        for radius, tone in ((104, "#0D3566"), (84, "#0E396C")):
-            r = self._px(radius)
-            c.create_oval(
-                mic_cx - r, cy - r, mic_cx + r, cy + r, outline=tone, width=max(1, self._px(1)), tags="bg"
-            )
-        # thin gold accent line on the very top edge
-        c.create_rectangle(0, 0, self.W, max(1, self._px(2)), fill=GOLD, outline="", tags="bg")
-
-    def _draw_header(self) -> None:
-        c = self.c
-        pad = self._px(PAD)
-        right = self.W - pad
-        c.create_text(
-            right, self._px(HEADER_TITLE_Y), text=APP_NAME_FA, anchor="ne",
-            font=self._font(15, "bold"), fill=GOLD_LIGHT,
-        )
-        c.create_text(
-            right, self._px(HEADER_TAG_Y), text="تبدیل گفتار فارسی به متن • کاملاً آفلاین", anchor="ne",
-            font=self._font(9.5), fill=MUTED,
-        )
-        # «آفلاین» pill on the top-left
-        x1, y1 = pad, self._px(15)
-        w, h = self._px(68), self._px(25)
-        x2, y2 = x1 + w, y1 + h
-        r = h // 2
-        c.create_oval(x1, y1, x1 + h, y2, fill=PILL, outline="")
-        c.create_oval(x2 - h, y1, x2, y2, fill=PILL, outline="")
-        c.create_rectangle(x1 + r, y1, x2 - r, y2, fill=PILL, outline="")
-        c.create_oval(x1 + self._px(9), y1 + h / 2 - self._px(3), x1 + self._px(15), y1 + h / 2 + self._px(3),
-                      fill=GOLD, outline="")
-        c.create_text((x1 + x2) / 2 + self._px(3), (y1 + y2) / 2, text="آفلاین", font=self._font(9.5),
-                      fill=GOLD_LIGHT, anchor="center")
-
-    def _draw_mic(self, icon: str) -> None:
-        c = self.c
-        _, _, _, cx = self._text_layout()
-        cy = self._px(MIC_CY)
-        r = self._px(MIC_R)
-        # soft halo
-        for dr, col in ((8, "#1D3C62"), (4, "#59492B"), (0, GOLD_DARK)):
-            rr = r + self._px(dr)
-            c.create_oval(cx - rr, cy - rr, cx + rr, cy + rr, fill="", outline=col, width=max(1, self._px(1)),
-                          tags="halo")
-        circle = c.create_oval(cx - r, cy - r, cx + r, cy + r, fill=GOLD, outline=GOLD_LIGHT,
-                               width=max(1, self._px(1)), tags="micbase")
-        self._mic_circle = circle
-        self._icon_cx, self._icon_cy = cx, cy
-        w = max(2, self._px(2.6))
-        if icon == "mic":
-            ink = WHITE
-            cw = self._px(5.6)
-            top = cy - self._px(19)
-            bottom = cy + self._px(2)
-            mid = cy - self._px(8.5)
-            c.create_oval(cx - cw, top, cx + cw, top + 2 * cw, fill=ink, outline="", tags="icon")
-            c.create_oval(cx - cw, bottom - 2 * cw, cx + cw, bottom, fill=ink, outline="", tags="icon")
-            c.create_rectangle(cx - cw, top + cw, cx + cw, bottom - cw, fill=ink, outline="", tags="icon")
-            arms = self._px(12.5)
-            c.create_arc(cx - arms, cy - self._px(9), cx + arms, cy + self._px(15), start=180, extent=180,
-                         style="arc", outline=ink, width=w, tags="icon")
-            c.create_line(cx, cy + self._px(14.5), cx, cy + self._px(20), fill=ink, width=w, capstyle="round",
-                          tags="icon")
-            c.create_line(cx - self._px(6.5), cy + self._px(20), cx + self._px(6.5), cy + self._px(20), fill=ink,
-                          width=w, capstyle="round", tags="icon")
-        elif icon == "check":
-            ink = WHITE
-            c.create_line(
-                cx - self._px(13), cy + self._px(1), cx - self._px(4), cy + self._px(10),
-                cx + self._px(14), cy - self._px(11),
-                fill=ink, width=max(3, self._px(4.6)), capstyle="round", joinstyle="round", tags="icon",
-            )
-        elif icon == "alert":
-            c.create_text(cx, cy - self._px(1), text="!", fill=WHITE, font=self._font(34, "bold"),
-                          anchor="center", tags="icon")
-
-    def _show_texts(self, status: str, sub: str, font_px: float = 17.0) -> None:
-        text_right, _, width, _ = self._text_layout()
-        c = self.c
-        self._status_item = c.create_text(
-            text_right, self._px(TOP + 2), text=status, anchor="ne", width=width,
-            font=self._font(font_px, "bold"), fill=WHITE, justify="right",
-        )
-        self._sub_item = c.create_text(
-            text_right, self._px(TOP + 31), text=sub, anchor="ne", width=width,
-            font=self._font(10.5), fill=MUTED, justify="right",
-        )
-
-    def _render(self) -> None:
-        c = self.c
-        c.delete("all")
-        height = getattr(self, "H", self.base_h)
-        self._draw_background(height)
-        self._draw_header()
-        state = self._state
-        if state == "idle":
-            return
-        if state in ("recording", "processing", "welcome", "welcome_loading"):
-            icon = "mic"
-        elif state == "result":
-            icon = "check"
-        else:
-            icon = "alert"
-        self._draw_mic(icon)
-        if state == "recording":
-            self._show_texts("حرف بزن…", "برای پایان، کلید را رها کن")
-            self._wave_items = []
-        elif state == "processing":
-            self._show_texts("یک لحظه…", "متن را می‌نویسم…")
-        elif state == "welcome":
-            self._show_texts("آماده است", "کلید را نگه دار، حرف بزن، رها کن")
-        elif state == "welcome_loading":
-            self._show_texts("در حال آماده‌سازی مدل…", "چند لحظه صبر کن")
-        elif state == "result":
-            text_right, _, width, _ = self._text_layout()
-            main_y = self._px(TOP - 2)
-            font = self._font(16, "bold")
-            c.create_text(
-                text_right, main_y, text=self._result_text, anchor="ne", width=width, font=font, fill=WHITE,
-                justify="right",
-            )
-            sub = "در برنامهٔ فعال نوشته شد" if self._result_pasted else "کپی شد؛ هر جا خواستی بچسبان"
-            main_h = self._measure_wrapped(self._result_text, font, width)
-            self._result_sub_item = c.create_text(
-                text_right, main_y + main_h + self._px(8), text=sub, anchor="ne", width=width,
-                font=self._font(10.5), fill=GOLD_LIGHT, justify="right",
-            )
-        elif state == "error":
-            text_right, _, width, _ = self._text_layout()
-            main_y = self._px(TOP)
-            font = self._font(16.5, "bold")
-            c.create_text(
-                text_right, main_y, text=self._error_title, anchor="ne", width=width, font=font, fill=WHITE,
-                justify="right",
-            )
-            if self._error_text:
-                main_h = self._measure_wrapped(self._error_title, font, width)
-                c.create_text(
-                    text_right, main_y + main_h + self._px(7), text=self._error_text, anchor="ne", width=width,
-                    font=self._font(10.5), fill=MUTED, justify="right",
-                )
-
     # ------------------------------------------------------------------ animation
-    def _animate(self, now: float) -> None:
-        c = self.c
-        if self._state == "recording":
-            self._draw_rings(now)
-            self._draw_wave(now)
-        elif self._state == "processing":
-            c.delete("spin")
-            cx, cy = self._icon_cx, self._icon_cy
-            r = self._px(MIC_R) + self._px(7)
-            start = (now * 300.0) % 360.0
-            c.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#1E476F", width=max(2, self._px(2.6)),
-                          tags="spin")
-            c.create_arc(cx - r, cy - r, cx + r, cy + r, start=start, extent=95, style="arc",
-                         outline=GOLD_LIGHT, width=max(2, self._px(2.8)), tags="spin")
-        else:
-            c.delete("ring")
-            c.delete("wave")
-            c.delete("spin")
-
-    def _draw_rings(self, now: float) -> None:
-        c = self.c
-        c.delete("ring")
-        cx, cy = self._icon_cx, self._icon_cy
-        base_r = self._px(MIC_R)
-        for k in range(3):
-            t = ((now * 1.1) + k / 3.0) % 1.0
-            radius = base_r + self._px(4 + 24 * t)
-            color = blend(GOLD, NAVY_BOTTOM, min(1.0, 0.25 + t * 0.85))
-            w = max(1, int(round(self._px(2.2) * (1.0 - 0.55 * t))))
-            c.create_oval(cx - radius, cy - radius, cx + radius, cy + radius, outline=color, width=w, tags="ring")
-
     def _draw_wave(self, now: float) -> None:
         c = self.c
         c.delete("wave")
+        if self.state != "recording":
+            return
         if self._fake_level is not None:
             level = max(0.0, min(1.0, self._fake_level(now)))
         else:
@@ -499,52 +526,170 @@ class DasturUI:
             except Exception:
                 level = 0.0
         self._wave_vals.append(level)
-        text_right, text_left, width, _ = self._text_layout()
-        cy = self._px(143)
+        x1, x2 = self._wave_bounds
+        cy = self.H / 2
         n = len(self._wave_vals)
-        gap = width / n
-        bar_w = max(2, int(gap * 0.45))
+        gap = (x2 - x1) / n
+        bar_w = max(2, self.S(3))
         for i, v in enumerate(self._wave_vals):
-            x = text_right - gap * (i + 0.5)
-            # a little shimmer when the mic is quiet makes the popup feel alive
-            shimmer = 0.05 + 0.04 * math.sin(now * 5.0 + i * 0.7)
-            h = max(2.0, (v ** 0.72 + shimmer) * self._px(17))
-            color = blend(GOLD_DARK, GOLD_LIGHT, min(1.0, v * 1.4))
-            c.create_line(x, cy - h, x, cy + h, fill=color, width=bar_w, capstyle="round", tags="wave")
+            x = x1 + gap * (i + 0.5)
+            shimmer = 0.045 + 0.03 * math.sin(now * 5.0 + i * 0.6)
+            amp = max(0.02, v ** 0.72 + shimmer)
+            half = max(self.S(1.2), amp * self.S(11))
+            t = 0.25 + 0.75 * (i / max(1, n - 1))
+            g = int(94 + (242 - 94) * min(1.0, t * (0.55 + 0.6 * v)))
+            color = f"#{g:02x}{g:02x}{min(255, g + 4):02x}"
+            c.create_line(x, cy - half, x, cy + half, fill=color, width=bar_w, capstyle="round", tags="wave")
+
+    def _draw_spinner_at(self, now: float) -> None:
+        if self.state != "processing":
+            return
+        c = self.c
+        c.delete("spin")
+        cx, cy = self._spinner_center
+        r = self.S(8)
+        start = (-now * 300.0) % 360.0
+        c.create_arc(cx - r, cy - r, cx + r, cy + r, start=start, extent=110, style="arc",
+                     outline="#F2F2F4", width=max(2, self.S(2.2)), tags="spin")
+        r2 = self.S(11)
+        c.create_arc(cx - r2, cy - r2, cx + r2, cy + r2, start=start + 180, extent=45, style="arc",
+                     outline="#4A4A55", width=max(1, self.S(1.4)), tags="spin")
 
     def _tick(self) -> None:
         now = time.monotonic()
         try:
-            self._animate(now)
-            if self._hide_at is not None and now >= self._hide_at and self._state not in ("recording", "processing"):
-                self.popup_hide()
+            st = self.state
+            if st == "recording":
+                if self._timer_item is not None:
+                    elapsed = max(0.0, now - self._rec_started)
+                    sec = int(elapsed)
+                    self.c.itemconfigure(self._timer_item, text=f"{sec // 60:02d}:{sec % 60:02d}")
+                if self._rec_dot_item is not None:
+                    pulse = 0.55 + 0.45 * math.sin(now * 6.0)
+                    r = max(0, int(255 * (0.55 + 0.45 * pulse)))
+                    g = max(0, int(69 * (0.45 + 0.35 * pulse)))
+                    b = max(0, int(58 * (0.45 + 0.35 * pulse)))
+                    self.c.itemconfigure(self._rec_dot_item, fill=f"#{r:02x}{g:02x}{b:02x}")
+                self._draw_wave(now)
+            elif st == "processing":
+                self._draw_spinner_at(now)
+            if self._collapse_at is not None and now >= self._collapse_at and st in ("result", "error"):
+                self.show_idle()
         except Exception:
             log.exception("tick failed")
         self.root.after(33, self._tick)
 
-    # ------------------------------------------------------------------ interactions
-    def _on_popup_click(self, _event=None) -> None:
-        if self._state == "result" and self._result_text:
+    # ------------------------------------------------------------------ mouse handling
+    def _hit_at(self, x: float, y: float) -> str | None:
+        for name, x1, y1, x2, y2 in self._hit:
+            if x1 <= x <= x2 and y1 <= y <= y2:
+                return name
+        return None
+
+    def _on_press(self, event) -> None:
+        hit = self._hit_at(event.x, event.y)
+        if hit == "record":
+            self.hooks.record_clicked()
+            return
+        if hit == "copy" and self._result_text:
             if winapi.set_clipboard(self._result_text):
                 try:
-                    self.c.itemconfigure(self._result_sub_item, text="دوباره کپی شد")
+                    if self._result_sub_item is not None:
+                        self.c.itemconfigure(self._result_sub_item, text="دوباره کپی شد", fill="#E6E6EB")
                 except Exception:
                     pass
-                self._hide_at = time.monotonic() + 5.0
-        elif self._state in ("error", "welcome", "welcome_loading"):
-            self.popup_hide()
+                self._collapse_at = time.monotonic() + max(5.0, self._collapse_remaining)
+            return
+        if hit == "close":
+            self.show_idle()
+            return
+        # anything else starts a drag
+        self._dragging = True
+        self._drag_moved = False
+        self._drag_dx = int(event.x_root) - self._x
+        self._drag_dy = int(event.y_root) - self._y
+        try:
+            self.c.configure(cursor="fleur")
+        except Exception:
+            pass
+
+    def _on_motion(self, event) -> None:
+        if not self._dragging:
+            return
+        left, top, right, bottom = self._work_area()
+        nx = int(event.x_root) - self._drag_dx
+        ny = int(event.y_root) - self._drag_dy
+        nx = max(left + self.S(4), min(nx, right - self.W - self.S(4)))
+        ny = max(top + self.S(4), min(ny, bottom - self.H - self.S(4)))
+        if abs(nx - self._x) > 1 or abs(ny - self._y) > 1:
+            self._drag_moved = True
+            self._x, self._y = nx, ny
+            winapi.move_overlay(self._hwnd, nx, ny)
+
+    def _on_release(self, _event) -> None:
+        if not self._dragging:
+            return
+        self._dragging = False
+        try:
+            self.c.configure(cursor="")
+        except Exception:
+            pass
+        if self._drag_moved:
+            self.win.geometry(f"{self.W}x{self.H}+{self._x}+{self._y}")
+            self._center_x = int(self._x + self.W // 2)
+            self._eff_bottom = int(self._y + self.H)
+            self._bottom = self._eff_bottom
+            try:
+                self.hooks.save_position(self._center_x, self._eff_bottom)
+            except Exception:
+                log.exception("saving bar position failed")
+            log.info("bar moved to x=%s bottom=%s", self._center_x, self._eff_bottom)
+
+    def _on_context_menu(self, event) -> None:
+        try:
+            if self._menu is None:
+                menu = tk.Menu(
+                    self.root, tearoff=0, bg="#16161A", fg="#ECECEF", activebackground="#2C2C34",
+                    activeforeground="#FFFFFF", bd=0, font=self._font(11.5),
+                )
+                menu.add_command(label="راهنما و تنظیمات…", command=self.hooks.open_settings)
+                menu.add_separator()
+                menu.add_command(label="خروج", command=self.hooks.quit_app)
+                self._menu = menu
+            self._menu.tk_popup(int(event.x_root), int(event.y_root))
+        except Exception:
+            log.exception("context menu failed")
+        finally:
+            if self._menu is not None:
+                try:
+                    self._menu.grab_release()
+                except Exception:
+                    pass
 
     def _on_enter(self, _event=None) -> None:
         self._hover = True
-        if self._state == "result":
-            self._hide_at = None
+        if self.state in ("result", "error") and self._collapse_at is not None:
+            self._collapse_remaining = max(2.0, self._collapse_at - time.monotonic())
+            self._collapse_at = None
 
     def _on_leave(self, _event=None) -> None:
         self._hover = False
-        if self._state == "result":
-            self._hide_at = time.monotonic() + 4.0
+        if self.state in ("result", "error") and self._collapse_at is None:
+            self._collapse_at = time.monotonic() + max(2.5, self._collapse_remaining)
 
-    # ------------------------------------------------------------------ settings window
+    # ------------------------------------------------------------------ settings window (dark)
+    def _center_settings(self) -> None:
+        win = self._settings_win
+        if win is None:
+            return
+        win.update_idletasks()
+        w = win.winfo_reqwidth()
+        h = win.winfo_reqheight()
+        left, top, right, bottom = self._work_area()
+        x = left + max(0, (right - left - w) // 2)
+        y = top + max(0, (bottom - top - h) // 2)
+        win.geometry(f"+{x}+{y}")
+
     def show_settings(self) -> None:
         if self._settings_win is None or not self._settings_win.winfo_exists():
             self._build_settings()
@@ -554,53 +699,41 @@ class DasturUI:
         win.deiconify()
         win.lift()
         win.attributes("-topmost", True)
-        win.after(60, lambda: win.attributes("-topmost", False))
+        win.after(80, lambda: win.attributes("-topmost", False))
         win.focus_force()
         self._center_settings()
-
-    def _center_settings(self) -> None:
-        win = self._settings_win
-        if win is None:
-            return
-        win.update_idletasks()
-        w = win.winfo_reqwidth()
-        h = win.winfo_reqheight()
-        left, top, right, bottom = winapi.work_area()
-        x = left + max(0, (right - left - w) // 2)
-        y = top + max(0, (bottom - top - h) // 2)
-        win.geometry(f"+{x}+{y}")
 
     def _build_settings(self) -> None:
         win = tk.Toplevel(self.root)
         win.withdraw()
-        win.title(f"{APP_NAME_FA} — راهنما و تنظیمات")
-        win.configure(bg=NAVY)
+        win.title(f"{APP_NAME_FA} — تنظیمات")
+        win.configure(bg=SBG)
         win.resizable(False, False)
         try:
-            icon = load_tray_image(64)
             from PIL import ImageTk
 
-            self._settings_icon = ImageTk.PhotoImage(icon)
+            self._settings_icon = ImageTk.PhotoImage(load_tray_image(64))
             win.iconphoto(True, self._settings_icon)
         except Exception:
             pass
         win.protocol("WM_DELETE_WINDOW", self._hide_settings)
         self._settings_win = win
-        pad = self._px(24)
-        outer = tk.Frame(win, bg=NAVY, padx=pad, pady=self._px(20))
+        pad = self.S(24)
+        outer = tk.Frame(win, bg=SBG, padx=pad, pady=self.S(20))
         outer.pack(fill="both", expand=True)
 
-        tk.Label(outer, text=APP_NAME_FA, bg=NAVY, fg=GOLD_LIGHT, font=self._font(21, "bold"),
-                 anchor="e").pack(fill="x", anchor="e")
-        tk.Label(outer, text="تبدیل گفتار فارسی به متن • کاملاً آفلاین", bg=NAVY, fg=MUTED,
-                 font=self._font(11), anchor="e").pack(fill="x", pady=(self._px(2), self._px(14)))
+        tk.Label(outer, text=APP_NAME_FA, bg=SBG, fg=TEXT, font=self._font(20, "bold"), anchor="e").pack(
+            fill="x", anchor="e"
+        )
+        tk.Label(outer, text="تبدیل گفتار فارسی به متن • آفلاین", bg=SBG, fg=MUTED, font=self._font(11),
+                 anchor="e").pack(fill="x", pady=(self.S(2), self.S(14)))
 
-        card = tk.Frame(outer, bg=CARD, highlightbackground=CARD_BORDER, highlightthickness=1,
-                        padx=self._px(18), pady=self._px(14))
+        card = tk.Frame(outer, bg=SCARD, highlightbackground=SBORDER, highlightthickness=1,
+                        padx=self.S(18), pady=self.S(14))
         card.pack(fill="x")
+        tk.Label(card, text="کلید صحبت (نگه دار، حرف بزن، رها کن)", bg=SCARD, fg="#D8D8DE",
+                 font=self._font(12.5, "bold"), anchor="e").pack(fill="x", anchor="e", pady=(0, self.S(4)))
 
-        tk.Label(card, text="کلید صحبت (نگه دار، حرف بزن، رها کن)", bg=CARD, fg=GOLD_LIGHT,
-                 font=self._font(12.5, "bold"), anchor="e").pack(fill="x", anchor="e", pady=(0, self._px(4)))
         hotkey_var = tk.StringVar(value=self.settings.hotkey)
         self._settings_vars["hotkey"] = hotkey_var
 
@@ -609,22 +742,18 @@ class DasturUI:
             self.settings.hotkey = value
             self.hooks.set_hotkey(value)
 
-        grid = tk.Frame(card, bg=CARD)
+        grid = tk.Frame(card, bg=SCARD)
         grid.pack(fill="x", anchor="e")
         for index, (key, (label, _names)) in enumerate(HOTKEYS.items()):
             rb = tk.Radiobutton(
                 grid, text=label, value=key, variable=hotkey_var, command=on_hotkey,
-                bg=CARD, fg=WHITE, selectcolor=CARD, activebackground=CARD, activeforeground=GOLD_LIGHT,
-                font=self._font(12), anchor="e", highlightthickness=0, bd=0, padx=self._px(4),
-                pady=self._px(3), cursor="hand2",
+                bg=SCARD, fg=TEXT, selectcolor="#2E2E36", activebackground=SCARD, activeforeground=TEXT,
+                font=self._font(12), anchor="e", highlightthickness=0, bd=0, padx=self.S(4), pady=self.S(3),
+                cursor="hand2",
             )
-            # RTL grid: fill right-to-left, two columns.
-            col = 1 - (index % 2)
-            row = index // 2
-            rb.grid(row=row, column=col, sticky="e", padx=self._px(10))
+            rb.grid(row=index // 2, column=1 - (index % 2), sticky="e", padx=self.S(10))
 
-        sep = tk.Frame(card, bg=CARD_BORDER, height=1)
-        sep.pack(fill="x", pady=self._px(10))
+        tk.Frame(card, bg=SBORDER, height=1).pack(fill="x", pady=self.S(10))
 
         paste_var = tk.BooleanVar(value=self.settings.auto_paste)
         self._settings_vars["auto_paste"] = paste_var
@@ -636,9 +765,9 @@ class DasturUI:
 
         tk.Checkbutton(
             card, text="متن پس از تشخیص، خودکار در برنامهٔ فعال نوشته شود", variable=paste_var,
-            command=on_paste, bg=CARD, fg=WHITE, selectcolor=CARD, activebackground=CARD,
-            activeforeground=GOLD_LIGHT, font=self._font(11.5), anchor="e", highlightthickness=0, bd=0,
-            padx=0, pady=self._px(3), cursor="hand2",
+            command=on_paste, bg=SCARD, fg=TEXT, selectcolor="#2E2E36", activebackground=SCARD,
+            activeforeground=TEXT, font=self._font(11.5), anchor="e", highlightthickness=0, bd=0,
+            pady=self.S(3), cursor="hand2",
         ).pack(fill="x", anchor="e")
 
         start_var = tk.BooleanVar(value=self.settings.auto_start)
@@ -651,37 +780,34 @@ class DasturUI:
 
         tk.Checkbutton(
             card, text="اجرا هنگام روشن شدن ویندوز", variable=start_var, command=on_start,
-            bg=CARD, fg=WHITE, selectcolor=CARD, activebackground=CARD, activeforeground=GOLD_LIGHT,
-            font=self._font(11.5), anchor="e", highlightthickness=0, bd=0, padx=0, pady=self._px(3),
-            cursor="hand2",
+            bg=SCARD, fg=TEXT, selectcolor="#2E2E36", activebackground=SCARD, activeforeground=TEXT,
+            font=self._font(11.5), anchor="e", highlightthickness=0, bd=0, pady=self.S(3), cursor="hand2",
         ).pack(fill="x", anchor="e")
 
-        tk.Label(card, text="مدل", bg=CARD, fg=MUTED, font=self._font(10), anchor="e").pack(
-            fill="x", anchor="e", pady=(self._px(10), 0))
-        self._engine_status_label = tk.Label(card, text=self._engine_status, bg=CARD, fg=GOLD_LIGHT,
-                                             font=self._font(10.5), anchor="e", wraplength=self._px(520),
-                                             justify="right")
+        tk.Label(card, text="مدل", bg=SCARD, fg=DIM, font=self._font(10), anchor="e").pack(
+            fill="x", anchor="e", pady=(self.S(10), 0)
+        )
+        self._engine_status_label = tk.Label(
+            card, text=self._engine_status, bg=SCARD, fg="#C8C8CF", font=self._font(10.5), anchor="e",
+            wraplength=self.S(520), justify="right",
+        )
         self._engine_status_label.pack(fill="x", anchor="e")
 
-        help_frame = tk.Frame(outer, bg=NAVY)
-        help_frame.pack(fill="x", pady=(self._px(14), self._px(12)))
         tk.Label(
-            help_frame,
+            outer,
             text=(
-                "کلید صحبت را نگه دار و حرف بزن؛ وقتی رها کنی، متن در پایین صفحه ظاهر و در حافظه کپی می‌شود.\n"
-                "برای بستن پاپ‌آپ کلید Esc را بزن. برنامه کنار ساعت ویندوز می‌ماند؛ روی آیکن آن راست‌کلیک کن."
+                "دکمهٔ سفید میکروفون در نوار را بزن تا ضبط شروع شود؛ دوباره بزن تا تمام شود.\n"
+                "نگه داشتن کلید صحبت هم کار می‌کند؛ Esc ضبط را لغو یا نتیجه را می‌بندد.\n"
+                "نوار را با کشیدن هر جا خواستی جابه‌جا کن؛ جایش ذخیره می‌شود."
             ),
-            bg=NAVY, fg=MUTED, font=self._font(10.5), anchor="e", justify="right", wraplength=self._px(560),
-        ).pack(fill="x", anchor="e")
+            bg=SBG, fg=MUTED, font=self._font(10.5), anchor="e", justify="right",
+        ).pack(fill="x", anchor="e", pady=(self.S(14), self.S(12)))
 
-        footer = tk.Frame(outer, bg=NAVY)
-        footer.pack(fill="x")
-        close_btn = tk.Button(
-            footer, text="بستن", command=self._hide_settings, bg=GOLD, fg=NAVY, activebackground=GOLD_LIGHT,
-            activeforeground=NAVY, relief="flat", bd=0, font=self._font(12, "bold"), padx=self._px(28),
-            pady=self._px(7), cursor="hand2",
-        )
-        close_btn.pack(side="left")
+        tk.Button(
+            outer, text="بستن", command=self._hide_settings, bg="#F2F2F5", fg=INK,
+            activebackground="#DADAE0", activeforeground=INK, relief="flat", bd=0,
+            font=self._font(12, "bold"), padx=self.S(26), pady=self.S(7), cursor="hand2",
+        ).pack(anchor="w")
 
     def _refresh_settings_vars(self) -> None:
         if not self._settings_vars:
